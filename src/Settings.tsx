@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import Backup from './Backup'
 import { BUILD } from './buildInfo'
 import { formatBytes, readDeviceStorage, requestPersistence } from './deviceStorage'
+import LockSection from './LockSection'
 import type { DeviceStorage } from './deviceStorage'
 import { countNotes, deleteAllData } from './storage'
 import { sync, useSync } from './sync'
@@ -122,6 +123,8 @@ export default function Settings() {
             : 'Записи хранятся только на этом устройстве.'}
         </p>
       </section>
+
+      <LockSection />
 
       <SyncSection />
 

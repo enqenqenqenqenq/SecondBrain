@@ -1,0 +1,61 @@
+/* Поля правки карточки: те же размеры, что в других окнах */
+.edit-input,
+.edit-textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 9px 10px;
+  font: inherit;
+  font-size: 16px;
+  color: var(--text-h);
+  background: var(--bg);
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+}
+
+.edit-textarea {
+  resize: vertical;
+}
+
+.edit-input:focus,
+.edit-textarea:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.edit-birthday {
+  display: flex;
+  gap: 8px;
+}
+
+.edit-birthday .edit-input:first-child {
+  width: 80px;
+}
+
+.edit-birthday .edit-input:last-child {
+  width: 100px;
+}
+
+.edit-birthday select {
+  flex: 1;
+}
+
+.edit-facts {
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.edit-facts li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.edit-facts .fact-label {
+  width: 40%;
+}
+
+.edit-card .hint {
+  margin: 6px 0 0;
+}

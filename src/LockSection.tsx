@@ -1,0 +1,226 @@
+import { useEffect, useRef, useState } from 'react'
+import { isLockOn, isPinFormatOk, PIN_MIN, setPin as savePin, turnOffLock } from './lock'
+import './TimeSheet.css'
+
+// Раздел «Защита входа» в настройках: включить, сменить и выключить код.
+// Код подтверждается дважды при установке, а для выключения нужен текущий код.
+export default function LockSection() {
+  const [on, setOn] = useState<boolean | null>(null)
+  const [dialog, setDialog] = useState<'set' | 'off' | null>(null)
+  const [pin, setPin] = useState('')
+  const [repeat, setRepeat] = useState('')
+  const [current, setCurrent] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const ref = useRef<HTMLDialogElement>(null)
+
+  useEffect(() => {
+    let alive = true
+    void isLockOn()
+      .then((value) => alive && setOn(value))
+      .catch(() => alive && setOn(false))
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    if (dialog && !el.open) el.showModal()
+    if (!dialog && el.open) el.close()
+  }, [dialog])
+
+  const close = () => {
+    setDialog(null)
+    setPin('')
+    setRepeat('')
+    setCurrent('')
+    setError('')
+  }
+
+  async function enable() {
+    if (!isPinFormatOk(pin)) {
+      setError(`Код состоит только из цифр, не короче ${PIN_MIN}`)
+      return
+    }
+    if (pin !== repeat) {
+      setError('Коды не совпадают')
+      return
+    }
+    setBusy(true)
+    try {
+      await savePin(pin)
+      setOn(true)
+      close()
+    } catch {
+      setError('Не удалось сохранить код')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function disable() {
+    setBusy(true)
+    try {
+      const ok = await turnOffLock(current)
+      if (!ok) {
+        setError('Код не подошёл')
+        return
+      }
+      setOn(false)
+      close()
+    } catch {
+      setError('Не удалось выключить защиту')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section aria-labelledby="settings-lock">
+      <h2 id="settings-lock">Защита входа</h2>
+      <dl>
+        <div>
+          <dt>Код на приложение</dt>
+          <dd>{on === null ? '…' : on ? 'Включён' : 'Выключен'}</dd>
+        </div>
+      </dl>
+
+      {on === false && (
+        <>
+          <button
+            type="button"
+            className="settings-button"
+            onClick={() => {
+              setError('')
+              setDialog('set')
+            }}
+          >
+            Включить защиту входа
+          </button>
+          <p className="hint">
+            Приложение будет спрашивать код при запуске. Это замок на экран: записи в браузере при
+            этом не шифруются, а при синхронизации шифруются паролем хранилища.
+          </p>
+        </>
+      )}
+
+      {on === true && (
+        <div className="settings-buttons">
+          <button
+            type="button"
+            className="settings-button secondary"
+            onClick={() => {
+              setError('')
+              setDialog('set')
+            }}
+          >
+            Сменить код
+          </button>
+          <button
+            type="button"
+            className="settings-button secondary"
+            onClick={() => {
+              setError('')
+              setDialog('off')
+            }}
+          >
+            Выключить защиту
+          </button>
+        </div>
+      )}
+
+      <dialog
+        ref={ref}
+        className="sheet"
+        aria-labelledby="lock-dialog-title"
+        onClose={close}
+        onCancel={(e) => {
+          e.preventDefault()
+          close()
+        }}
+      >
+        <div className="sheet-head">
+          <h2 id="lock-dialog-title">
+            {dialog === 'off' ? 'Выключить защиту' : on ? 'Новый код' : 'Код на приложение'}
+          </h2>
+          <button type="button" className="link-button" onClick={close}>
+            Закрыть
+          </button>
+        </div>
+
+        {dialog === 'off' ? (
+          <>
+            <label className="field-label" htmlFor="lock-current">
+              Текущий код
+            </label>
+            <input
+              id="lock-current"
+              className="sync-input"
+              type="password"
+              inputMode="numeric"
+              autoComplete="off"
+              value={current}
+              onChange={(e) => {
+                setCurrent(e.target.value.replace(/\D/g, ''))
+                setError('')
+              }}
+              autoFocus
+            />
+          </>
+        ) : (
+          <>
+            <label className="field-label" htmlFor="lock-new">
+              Код
+            </label>
+            <input
+              id="lock-new"
+              className="sync-input"
+              type="password"
+              inputMode="numeric"
+              autoComplete="off"
+              value={pin}
+              onChange={(e) => {
+                setPin(e.target.value.replace(/\D/g, ''))
+                setError('')
+              }}
+              autoFocus
+            />
+            <label className="field-label" htmlFor="lock-repeat">
+              Повторите код
+            </label>
+            <input
+              id="lock-repeat"
+              className="sync-input"
+              type="password"
+              inputMode="numeric"
+              autoComplete="off"
+              value={repeat}
+              onChange={(e) => {
+                setRepeat(e.target.value.replace(/\D/g, ''))
+                setError('')
+              }}
+            />
+          </>
+        )}
+
+        {error && <p className="settings-error">{error}</p>}
+
+        <div className="settings-buttons" style={{ marginTop: 12 }}>
+          <button
+            type="button"
+            className="settings-button"
+            disabled={busy || (dialog === 'off' ? current.length < PIN_MIN : !pin)}
+            onClick={() => void (dialog === 'off' ? disable() : enable())}
+          >
+            {busy ? 'Сохраняю…' : dialog === 'off' ? 'Выключить' : 'Сохранить код'}
+          </button>
+          <button type="button" className="settings-button secondary" onClick={close}>
+            Отмена
+          </button>
+        </div>
+      </dialog>
+    </section>
+  )
+}

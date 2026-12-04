@@ -1,10 +1,12 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import BottomNav from './BottomNav'
 import CardPage from './CardPage'
 import Complete from './Complete'
 import DossierList from './DossierList'
 import Dev from './Dev'
 import Feed from './Feed'
+import { isLockOn, sessionUnlocked } from './lock'
+import LockScreen from './LockScreen'
 import NoteCard from './NoteCard'
 import QuickEntry from './QuickEntry'
 import ReviewScreen from './ReviewScreen'
@@ -19,6 +21,22 @@ export default function App() {
   const route = useHashRoute()
   const [toast, setToast] = useState<ToastState>(null)
   const closeToast = useCallback(() => setToast(null), [])
+  // Проверка кода идёт до первой отрисовки: пока она не закончилась, ничего не показываем,
+  // иначе записи мелькнут на экране запертого приложения
+  const [lock, setLock] = useState<'checking' | 'locked' | 'open'>('checking')
+
+  useEffect(() => {
+    let alive = true
+    void isLockOn()
+      .then((on) => {
+        if (!alive) return
+        setLock(on && !sessionUnlocked() ? 'locked' : 'open')
+      })
+      .catch(() => alive && setLock('open'))
+    return () => {
+      alive = false
+    }
+  }, [])
 
   // Сначала уходим в ленту, потом удаляем: карточка не успевает показать «запись не найдена»
   async function remove(id: string) {
@@ -39,6 +57,9 @@ export default function App() {
       setToast({ kind: 'error' })
     }
   }
+
+  if (lock === 'checking') return null
+  if (lock === 'locked') return <LockScreen onUnlock={() => setLock('open')} />
 
   return (
     <>

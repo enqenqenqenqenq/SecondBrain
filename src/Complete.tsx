@@ -5,6 +5,7 @@ import type { Picked } from './CardPicker'
 import MentionTextarea from './MentionTextarea'
 import { isApproximate } from './noteFormat'
 import { completeNote, describeEvent, getNote, listCards, listCardsOfNote } from './storage'
+import { suggestCards, suggestTime } from './suggest'
 import type { Card, CardKind, EventTime, LinkRole, Note } from './storage'
 import TimeSheet from './TimeSheet'
 import { useNow } from './useNow'
@@ -146,6 +147,11 @@ export default function Complete({ id }: { id: string }) {
     }
   }
 
+  // Подсказки по самому тексту: кого человек назвал и не привязал, и не сказал ли он время
+  const attachedSet = new Set(items.flatMap((i) => (i.cardId ? [i.cardId] : [])))
+  const cardHints = suggestCards(text, free, attachedSet)
+  const timeHint = suggestTime(text, event, now)
+
   const approx = isApproximate({ ...note, event })
 
   return (
@@ -181,6 +187,29 @@ export default function Complete({ id }: { id: string }) {
           }
         }}
       />
+
+      {(cardHints.length > 0 || timeHint) && (
+        <div className="suggestions">
+          <p className="suggestions-title">Похоже, в записи</p>
+          <div className="suggestions-row">
+            {timeHint && (
+              <button type="button" className="suggestion time" onClick={() => setEvent(timeHint)}>
+                Время: {describeEvent(timeHint, now)}
+              </button>
+            )}
+            {cardHints.map((hint) => (
+              <button
+                key={hint.card.id}
+                type="button"
+                className={`suggestion ${hint.card.kind}`}
+                onClick={() => pick({ cardId: hint.card.id, role: hint.role })}
+              >
+                {hint.card.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <h2 className="field-title">Время</h2>
       <span className={approx ? 'when approx' : 'when'}>{describeEvent(event, now)}</span>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { MouseEvent } from 'react'
+import EditCardSheet from './EditCardSheet'
 import { formatBirthday } from './noteFormat'
 import MergeSheet from './MergeSheet'
 import NoteList from './NoteList'
@@ -27,6 +28,7 @@ export default function CardPage({ id }: { id: string }) {
   const now = useNow()
   const cards = useCards()
   const [merging, setMerging] = useState(false)
+  const [editing, setEditing] = useState(false)
 
   useEffect(() => watchCard(id, setCard, () => setCard(undefined)), [id])
 
@@ -85,9 +87,14 @@ export default function CardPage({ id }: { id: string }) {
       )}
       {feed?.length === 0 && <p className="empty">Пока пусто</p>}
 
+      <button type="button" className="merge-open" onClick={() => setEditing(true)}>
+        Изменить карточку
+      </button>
       <button type="button" className="merge-open" onClick={() => setMerging(true)}>
         Объединить с другой карточкой
       </button>
+
+      {editing && <EditCardSheet card={card} onClose={() => setEditing(false)} />}
 
       {merging && cards && (
         <MergeSheet

@@ -86,3 +86,44 @@ a.link-chip {
   padding-right: 12px;
   text-decoration: none;
 }
+
+/* Подсказки по тексту: время и те, кто в нём назван */
+.suggestions {
+  margin-top: 16px;
+}
+
+.suggestions-title {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.suggestions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.suggestion {
+  min-height: 34px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text-h);
+  cursor: pointer;
+  background: none;
+  border: 1.5px dashed var(--border);
+  border-radius: 17px;
+}
+
+.suggestion:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.suggestion.time {
+  font-weight: 600;
+  color: var(--accent);
+  border-color: var(--accent);
+}
