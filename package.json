@@ -9,10 +9,12 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run",
+    "audit": "npm audit --omit=dev --audit-level=high",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "npm run lint && npm run format:check && npm test && tsc -b",
-    "android:sync": "npm run build && cap sync android"
+    "android:sync": "npm run build && cap sync android",
+    "audit:all": "npm audit || true"
   },
   "dependencies": {
     "@capacitor/app": "^8.1.2",

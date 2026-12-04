@@ -1,0 +1,34 @@
+name: Проверка зависимостей
+
+on:
+  push:
+    paths:
+      - package.json
+      - package-lock.json
+      - .github/workflows/dependencies.yml
+  schedule:
+    # Каждый понедельник в 6:00 по UTC: за неделю успевают появиться новые уязвимости
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # То, что попадает в сборку: уязвимость здесь останавливает проверку
+      - name: Уязвимости в рабочих зависимостях
+        run: npm run audit
+      # Инструменты сборки: отчёт виден в журнале, но не останавливает работу
+      - name: Полный отчёт по зависимостям
+        run: npm run audit:all
+      - name: Устаревшие пакеты
+        run: npm outdated || true
