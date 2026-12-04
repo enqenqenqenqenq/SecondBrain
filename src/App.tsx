@@ -7,6 +7,7 @@ import Dev from './Dev'
 import Feed from './Feed'
 import NoteCard from './NoteCard'
 import QuickEntry from './QuickEntry'
+import ReviewScreen from './ReviewScreen'
 import Settings from './Settings'
 import SyncIndicator from './SyncIndicator'
 import Toast from './Toast'
@@ -48,6 +49,7 @@ export default function App() {
       {route.name === 'entry' && <QuickEntry />}
       {route.name === 'settings' && <Settings />}
       {route.name === 'dossier' && <DossierList />}
+      {route.name === 'review' && <ReviewScreen />}
       {route.name === 'card' && <CardPage id={route.id} />}
       {import.meta.env.DEV && route.name === 'dev' && <Dev />}
       <Toast toast={toast} onUndo={(id) => void undoRemove(id)} onClose={closeToast} />

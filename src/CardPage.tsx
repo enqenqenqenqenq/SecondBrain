@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { MouseEvent } from 'react'
 import { formatBirthday } from './noteFormat'
+import MergeSheet from './MergeSheet'
 import NoteList from './NoteList'
-import { watchCard } from './storage'
+import { mergeCards, watchCard } from './storage'
 import type { Card } from './storage'
-import { useCardFeed } from './useCards'
+import { useCardFeed, useCards } from './useCards'
 import { useNow } from './useNow'
 import './NoteCard.css'
 import './Dossier.css'
@@ -24,6 +25,8 @@ export default function CardPage({ id }: { id: string }) {
   const [card, setCard] = useState<Card | undefined | null>(null)
   const feed = useCardFeed(id)
   const now = useNow()
+  const cards = useCards()
+  const [merging, setMerging] = useState(false)
 
   useEffect(() => watchCard(id, setCard, () => setCard(undefined)), [id])
 
@@ -81,6 +84,23 @@ export default function CardPage({ id }: { id: string }) {
         <NoteList notes={notes} now={now} roles={card.kind === 'person' ? roles : undefined} />
       )}
       {feed?.length === 0 && <p className="empty">Пока пусто</p>}
+
+      <button type="button" className="merge-open" onClick={() => setMerging(true)}>
+        Объединить с другой карточкой
+      </button>
+
+      {merging && cards && (
+        <MergeSheet
+          card={card}
+          cards={cards.filter((c) => c.kind === card.kind && c.id !== card.id)}
+          onMerge={async (targetId) => {
+            const kept = await mergeCards(card.id, targetId)
+            setMerging(false)
+            window.location.hash = `#/card/${encodeURIComponent(kept.id)}`
+          }}
+          onClose={() => setMerging(false)}
+        />
+      )}
     </main>
   )
 }

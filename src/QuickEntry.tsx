@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { buildCompletion, pruneMentions } from './mentions'
 import type { Picked } from './mentions'
 import MentionTextarea from './MentionTextarea'
-import { completeNote, createNote, deleteNote } from './storage'
+import { completeNote, createNote, deleteNote, describeEvent } from './storage'
+import { parseTimeFromText } from './timeFromText'
 import { useCards } from './useCards'
 import { useNow } from './useNow'
 import './QuickEntry.css'
@@ -23,6 +24,8 @@ export default function QuickEntry() {
   const cards = useCards()
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const now = useNow()
+  // Время из самого текста: «вчера в 14:30», «12 ноября», «прошлым летом»
+  const fromText = useMemo(() => parseTimeFromText(text, now), [text, now])
 
   // Сообщение «Записано» гаснет само
   useEffect(() => {
@@ -41,7 +44,8 @@ export default function QuickEntry() {
     setText('')
     setPicked([])
     try {
-      const note = await createNote(value)
+      // Время из текста важнее времени сохранения: человек уже сказал, когда это было
+      const note = await createNote(value, fromText ?? undefined)
       let unlinked = false
       if (mentions.length > 0) {
         try {
@@ -98,7 +102,11 @@ export default function QuickEntry() {
         autoFocus
       />
 
-      <div className="chip">Сегодня, {clock(now)}</div>
+      {fromText ? (
+        <div className="chip from-text">Из текста: {describeEvent(fromText, now)}</div>
+      ) : (
+        <div className="chip">Сегодня, {clock(now)}</div>
+      )}
 
       <button
         type="button"

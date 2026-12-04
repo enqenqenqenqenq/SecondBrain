@@ -12,34 +12,6 @@
   color: var(--text-h);
 }
 
-.segmented {
-  display: flex;
-  gap: 4px;
-  margin: 12px 0;
-  padding: 3px;
-  background: var(--surface);
-  border-radius: 20px;
-}
-
-.segmented button {
-  flex: 1;
-  height: 34px;
-  font: inherit;
-  font-size: 14px;
-  color: var(--text);
-  cursor: pointer;
-  background: none;
-  border: none;
-  border-radius: 17px;
-}
-
-.segmented button[aria-pressed='true'] {
-  font-weight: 700;
-  color: var(--text-h);
-  background: var(--bg);
-  box-shadow: 0 0 0 1px var(--border);
-}
-
 .dossier-list {
   margin: 0;
   padding: 0;
@@ -186,4 +158,76 @@
   margin-left: 6px;
   font-weight: 600;
   color: var(--text-h);
+}
+
+/* Объединение дублей: неприметная кнопка под лентой карточки */
+.merge-open {
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin-top: 24px;
+  font: inherit;
+  font-size: 15px;
+  color: var(--text);
+  cursor: pointer;
+  background: none;
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+}
+
+.merge-open:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+/* Напоминание о днях рождения над списком досье */
+.birthdays {
+  margin: 4px 0 16px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.birthdays h2 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text);
+}
+
+.birthdays ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.birthdays li + li {
+  margin-top: 6px;
+}
+
+.birthdays a {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  text-decoration: none;
+}
+
+.birthday-when {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.birthday-who {
+  font-size: 16px;
+  color: var(--text-h);
+}
+
+.birthday-turns {
+  font-size: 13px;
+  color: var(--text);
 }

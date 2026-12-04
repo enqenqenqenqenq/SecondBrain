@@ -1,0 +1,68 @@
+.review {
+  box-sizing: border-box;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 16px 16px 96px;
+}
+
+.review h1 {
+  margin: 8px 0 4px;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.review-day {
+  margin: 0 0 16px;
+  font-size: 15px;
+  color: var(--text);
+}
+
+.review-stats {
+  display: flex;
+  gap: 10px;
+}
+
+.review-stats > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.review-number {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.review-label {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.review-start {
+  display: block;
+  margin-top: 16px;
+  padding: 14px;
+  font-size: 16px;
+  font-weight: 700;
+  text-align: center;
+  color: var(--accent-contrast);
+  text-decoration: none;
+  background: var(--accent);
+  border-radius: 12px;
+}
+
+.review-title {
+  margin: 24px 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text);
+}

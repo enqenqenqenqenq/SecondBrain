@@ -123,3 +123,15 @@
   font-weight: 700;
   color: var(--accent);
 }
+
+/* Удаление всех данных: кнопка, которая не должна выглядеть как обычная */
+.settings-button.danger {
+  color: var(--danger);
+  background: none;
+  border: 1.5px solid var(--danger);
+}
+
+.settings-button.danger:disabled {
+  color: var(--disabled-text);
+  border-color: var(--disabled-bg);
+}

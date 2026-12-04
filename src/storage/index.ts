@@ -24,6 +24,7 @@ export {
   watchCard,
   isValidBirthday,
 } from './cards'
+export { mergeCards } from './cardMerge'
 export {
   linkNote,
   unlinkNote,
@@ -55,6 +56,7 @@ export {
   EXPORT_VERSION,
 } from './backup'
 export type { ExportFile, ParsedExport, ParseResult, ImportReport } from './backup'
+export { deleteAllData } from './wipe'
 export { eventAt, formatMinute, describeEvent, MONTHS_OF } from './time'
 export {
   minuteEvent,

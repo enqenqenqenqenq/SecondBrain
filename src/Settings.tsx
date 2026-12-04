@@ -3,9 +3,11 @@ import Backup from './Backup'
 import { BUILD } from './buildInfo'
 import { formatBytes, readDeviceStorage, requestPersistence } from './deviceStorage'
 import type { DeviceStorage } from './deviceStorage'
-import { countNotes } from './storage'
-import { useSync } from './sync'
+import { countNotes, deleteAllData } from './storage'
+import { sync, useSync } from './sync'
 import SyncSection from './SyncSection'
+import { applyTheme, readTheme, saveTheme, THEME_OPTIONS } from './theme'
+import type { ThemeChoice } from './theme'
 import './Settings.css'
 
 const SOURCE_URL = 'https://github.com/enqenqenqenqenq/SecondBrain'
@@ -14,6 +16,9 @@ export default function Settings() {
   const [count, setCount] = useState<number | null>(null)
   const [device, setDevice] = useState<DeviceStorage | null>(null)
   const [denied, setDenied] = useState(false)
+  const [theme, setTheme] = useState<ThemeChoice>(readTheme)
+  const [confirming, setConfirming] = useState(false)
+  const [wiping, setWiping] = useState(false)
   const synced = useSync().status.kind !== 'off'
 
   useEffect(() => {
@@ -33,9 +38,51 @@ export default function Settings() {
     setDevice((current) => (current ? { ...current, persisted: ok } : current))
   }
 
+  function chooseTheme(value: ThemeChoice) {
+    saveTheme(value)
+    applyTheme(value)
+    setTheme(value)
+  }
+
+  // Удаление необратимо, поэтому сначала спрашиваем, а синхронизацию останавливаем до очистки:
+  // иначе она успела бы принять пустую базу за удаление всех записей
+  async function wipe() {
+    if (wiping) return
+    setWiping(true)
+    try {
+      sync.stop()
+      await deleteAllData()
+      window.location.hash = '#/feed'
+      window.location.reload()
+    } catch {
+      setWiping(false)
+      setDenied(true)
+    }
+  }
+
   return (
     <main className="settings">
       <h1>Настройки</h1>
+
+      <section aria-labelledby="settings-look">
+        <h2 id="settings-look">Оформление</h2>
+        <div className="segmented" role="group" aria-label="Тема оформления">
+          {THEME_OPTIONS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              aria-pressed={theme === option.value}
+              onClick={() => chooseTheme(option.value)}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+        <p className="hint">
+          Выбор запоминается на этом устройстве. «Как в системе» следует за настройкой телефона или
+          компьютера.
+        </p>
+      </section>
 
       <section aria-labelledby="settings-data">
         <h2 id="settings-data">Данные на этом устройстве</h2>
@@ -79,6 +126,44 @@ export default function Settings() {
       <SyncSection />
 
       <Backup />
+
+      <section aria-labelledby="settings-danger">
+        <h2 id="settings-danger">Удаление данных</h2>
+        {!confirming ? (
+          <button
+            type="button"
+            className="settings-button danger"
+            onClick={() => setConfirming(true)}
+          >
+            Удалить все данные
+          </button>
+        ) : (
+          <>
+            <p className="settings-error">
+              Удалятся все записи, карточки, связи и настройки синхронизации на этом устройстве.
+              Файлы на Диске останутся, но без ключа их не открыть. Отменить это нельзя.
+            </p>
+            <div className="settings-buttons">
+              <button
+                type="button"
+                className="settings-button danger"
+                onClick={() => void wipe()}
+                disabled={wiping}
+              >
+                {wiping ? 'Удаляю…' : 'Удалить навсегда'}
+              </button>
+              <button
+                type="button"
+                className="settings-button secondary"
+                onClick={() => setConfirming(false)}
+                disabled={wiping}
+              >
+                Отмена
+              </button>
+            </div>
+          </>
+        )}
+      </section>
 
       <section aria-labelledby="settings-about">
         <h2 id="settings-about">О приложении</h2>

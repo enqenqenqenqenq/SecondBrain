@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { upcomingBirthdays } from './birthdays'
 import { matchCards } from './cardSearch'
 import NewCardSheet from './NewCardSheet'
 import { formatBirthday } from './noteFormat'
@@ -10,6 +11,15 @@ import { useNow } from './useNow'
 import './Dossier.css'
 
 const NOTES: [string, string, string] = ['запись', 'записи', 'записей']
+const DAYS: [string, string, string] = ['день', 'дня', 'дней']
+const YEARS: [string, string, string] = ['год', 'года', 'лет']
+
+// «Сегодня», «Завтра» или «через 5 дней»: в пределах месяца дни считаем, а не показываем дату
+const whenText = (inDays: number): string => {
+  if (inDays === 0) return 'Сегодня'
+  if (inDays === 1) return 'Завтра'
+  return `Через ${withUnit(inDays, DAYS)}`
+}
 
 // Вкладка и поиск помнятся, пока приложение открыто: после карточки список возвращается в тот же вид
 const saved: { kind: CardKind; query: string } = { kind: 'person', query: '' }
@@ -39,6 +49,9 @@ export default function DossierList() {
         : null,
     [cards, kind, query],
   )
+
+  // Ближайшие дни рождения не зависят от вкладки и поиска: это напоминание, а не список
+  const soon = useMemo(() => upcomingBirthdays(cards ?? [], now, 30), [cards, now])
 
   function changeKind(value: CardKind) {
     saved.kind = value
@@ -83,6 +96,25 @@ export default function DossierList() {
           </button>
         ))}
       </div>
+
+      {soon.length > 0 && (
+        <section className="birthdays" aria-labelledby="birthdays-title">
+          <h2 id="birthdays-title">Скоро день рождения</h2>
+          <ul>
+            {soon.map(({ card, inDays, turns }) => (
+              <li key={card.id}>
+                <a href={`#/card/${encodeURIComponent(card.id)}`}>
+                  <span className="birthday-when">{whenText(inDays)}</span>
+                  <span className="birthday-who">{card.name}</span>
+                  {turns !== null && (
+                    <span className="birthday-turns">{withUnit(turns, YEARS)}</span>
+                  )}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <ul className="dossier-list">
         {shown?.map((card) => (

@@ -7,6 +7,7 @@ export type Route =
   | { name: 'complete'; id: string }
   | { name: 'settings' }
   | { name: 'dossier' }
+  | { name: 'review' }
   | { name: 'card'; id: string }
   | { name: 'dev' }
 
@@ -15,6 +16,7 @@ const read = (): Route => {
   if (hash === '#/feed') return { name: 'feed' }
   if (hash === '#/settings') return { name: 'settings' }
   if (hash === '#/dossier') return { name: 'dossier' }
+  if (hash === '#/review') return { name: 'review' }
   const card = /^#\/card\/(.+)$/.exec(hash)
   if (card) return { name: 'card', id: decodeURIComponent(card[1]) }
   // Служебная страница есть только при разработке

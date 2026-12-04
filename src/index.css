@@ -19,7 +19,7 @@
   --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
 
   font: 18px/145% var(--sans);
-  color-scheme: light dark;
+  color-scheme: light;
   color: var(--text);
   background: var(--bg);
   font-synthesis: none;
@@ -32,23 +32,53 @@
   }
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --surface: #1f2028;
-    --border: #2e303a;
-    --disabled-bg: #262833;
-    --disabled-text: #6b7280;
-    --toast-bg: #2e3140;
-    --danger: #ef6b5b;
-    --mark: rgb(110 155 255 / 35%);
-    --chip-bg: #2e2540;
-    --chip-border: #8a65c9;
-  }
+/* Тёмная тема включается выбором в настройках. Значение data-theme выставляет скрипт
+   в index.html ещё до отрисовки, поэтому вспышки светлого фона не бывает. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --text: #9ca3af;
+  --text-h: #f3f4f6;
+  --bg: #16171d;
+  --surface: #1f2028;
+  --border: #2e303a;
+  --disabled-bg: #262833;
+  --disabled-text: #6b7280;
+  --toast-bg: #2e3140;
+  --danger: #ef6b5b;
+  --mark: rgb(110 155 255 / 35%);
+  --chip-bg: #2e2540;
+  --chip-border: #8a65c9;
 }
 
 body {
   margin: 0;
+}
+
+/* Переключатель из нескольких вариантов: используется в досье и в настройках */
+.segmented {
+  display: flex;
+  gap: 4px;
+  margin: 12px 0;
+  padding: 3px;
+  background: var(--surface);
+  border-radius: 20px;
+}
+
+.segmented button {
+  flex: 1;
+  height: 34px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  cursor: pointer;
+  background: none;
+  border: none;
+  border-radius: 17px;
+}
+
+.segmented button[aria-pressed='true'] {
+  font-weight: 700;
+  color: var(--text-h);
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--border);
 }

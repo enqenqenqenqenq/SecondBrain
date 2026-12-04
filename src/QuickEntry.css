@@ -46,6 +46,15 @@
   border-radius: 999px;
 }
 
+/* Плашка становится заметной, когда время взято из самого текста: человек должен видеть,
+   что запись ляжет не на «сейчас», а на ту дату, о которой он написал */
+.chip.from-text {
+  font-weight: 600;
+  color: var(--accent);
+  background: none;
+  border-color: var(--accent);
+}
+
 .save {
   height: 52px;
   font: inherit;
