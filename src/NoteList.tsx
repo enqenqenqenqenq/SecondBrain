@@ -1,9 +1,9 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useWindowVirtualizer } from '@tanstack/react-virtual'
-import { isApproximate } from './noteFormat'
+import { dateGroupLabel, isApproximate } from './noteFormat'
 import { findRanges, makeSnippet, splitByRanges } from './search'
-import { describeEvent } from './storage'
-import type { LinkRole, Note } from './storage'
+import { describeEvent, isUnreviewed } from './storage'
+import type { CardOfNote, LinkRole, Note } from './storage'
 import './NoteList.css'
 
 // Текст записи. При поиске найденное подсвечивается, а у длинной записи виден кусок вокруг него.
@@ -24,15 +24,32 @@ export default function NoteList({
   now,
   words = [],
   roles,
+  noteCards,
+  grouped = false,
 }: {
   notes: Note[]
   now: Date
   words?: string[]
   // Роль человека в записи: если задана, рядом со временем показывается метка
   roles?: ReadonlyMap<string, LinkRole | null>
+  // Связанные люди и места по каждой записи
+  noteCards?: ReadonlyMap<string, CardOfNote[]> | null
+  // Показывать заголовки групп дат при переходе к другому периоду
+  grouped?: boolean
 }) {
   const listRef = useRef<HTMLDivElement>(null)
   const [offset, setOffset] = useState(0)
+
+  const groups = useMemo(() => {
+    if (!grouped) return null
+    let prev = ''
+    return notes.map((note) => {
+      const label = dateGroupLabel(note.event, now)
+      const heading = label && label !== prev ? label : null
+      if (label) prev = label
+      return heading
+    })
+  }, [grouped, notes, now])
 
   // Расстояние от верха страницы до списка может меняться, если над списком раскрываются фильтры,
   // баннеры или блок напоминаний — пересчитываем через ResizeObserver и resize.
@@ -64,7 +81,7 @@ export default function NoteList({
   const virtualizer = useWindowVirtualizer({
     count: notes.length,
     getItemKey,
-    estimateSize: () => 76,
+    estimateSize: () => 84,
     overscan: 8,
     scrollMargin: offset,
   })
@@ -73,6 +90,10 @@ export default function NoteList({
     <div ref={listRef} className="list" style={{ height: virtualizer.getTotalSize() }}>
       {virtualizer.getVirtualItems().map((item) => {
         const note = notes[item.index]
+        const groupHeading = groups?.[item.index] ?? null
+        const cardsOfNote = noteCards?.get(note.id) ?? []
+        const shownCards = cardsOfNote.slice(0, 3)
+        const extraCards = cardsOfNote.length - shownCards.length
         return (
           <a
             key={note.id}
@@ -84,18 +105,30 @@ export default function NoteList({
               transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)`,
             }}
           >
+            {groupHeading && <div className="row-group">{groupHeading}</div>}
             <div className={words.length > 0 ? 'row-text searching' : 'row-text'}>
               <RowText text={note.text} words={words} />
             </div>
-            <span className={isApproximate(note) ? 'when approx' : 'when'}>
-              {describeEvent(note.event, now)}
-            </span>
-            {note.conflictOf && <span className="role">копия при конфликте</span>}
-            {roles?.get(note.id) && (
-              <span className="role">
-                {roles.get(note.id) === 'with' ? 'был со мной' : 'упомянут'}
+            <div className="row-meta">
+              {isUnreviewed(note) && (
+                <span className="unreviewed-dot" title="Не разобрано" aria-label="Не разобрано" />
+              )}
+              <span className={isApproximate(note) ? 'when approx' : 'when'}>
+                {describeEvent(note.event, now)}
               </span>
-            )}
+              {note.conflictOf && <span className="role">копия при конфликте</span>}
+              {roles?.get(note.id) && (
+                <span className="role">
+                  {roles.get(note.id) === 'with' ? 'был со мной' : 'упомянут'}
+                </span>
+              )}
+              {shownCards.map((entry) => (
+                <span key={entry.card.id} className={`row-card-chip ${entry.card.kind}`}>
+                  {entry.card.name}
+                </span>
+              ))}
+              {extraCards > 0 && <span className="row-card-chip more">+{extraCards}</span>}
+            </div>
           </a>
         )
       })}

@@ -20,3 +20,10 @@ export function dayReview(notes: Note[], now: Date): DayReview {
     .sort((a, b) => b.event.from.localeCompare(a.event.from) || b.createdAt - a.createdAt)
   return { today, unreviewed: today.filter(isUnreviewed), total: alive.length }
 }
+
+// Все неразобранные записи (включая прошлые дни), начиная с самой старой
+export function allUnreviewedNotes(notes: Note[]): Note[] {
+  return notes
+    .filter((note) => note.deletedAt === null && isUnreviewed(note))
+    .sort((a, b) => a.event.from.localeCompare(b.event.from) || a.createdAt - b.createdAt)
+}

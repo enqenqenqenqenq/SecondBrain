@@ -1,13 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { MouseEvent } from 'react'
 import CardPicker from './CardPicker'
 import type { Picked } from './CardPicker'
 import MentionTextarea from './MentionTextarea'
 import { isApproximate } from './noteFormat'
+import { allUnreviewedNotes } from './review'
 import { completeNote, describeEvent, getNote, listCards, listCardsOfNote } from './storage'
 import { suggestCards, suggestTime } from './suggest'
 import type { Card, CardKind, EventTime, LinkRole, Note } from './storage'
 import TimeSheet from './TimeSheet'
+import { useNotes } from './useNotes'
 import { useNow } from './useNow'
 import './NoteCard.css'
 import './Complete.css'
@@ -46,6 +48,11 @@ export default function Complete({ id }: { id: string }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(false)
   const now = useNow()
+  const { notes: allNotes } = useNotes()
+  const otherUnreviewed = useMemo(
+    () => (allNotes ? allUnreviewedNotes(allNotes).filter((n) => n.id !== id) : []),
+    [allNotes, id],
+  )
 
   useEffect(() => {
     let alive = true
@@ -123,7 +130,7 @@ export default function Complete({ id }: { id: string }) {
       list.map((i) => (i.key === key ? { ...i, role: NEXT_ROLE[i.role ?? 'none'] } : i)),
     )
 
-  async function save(markReviewed = false) {
+  async function save(markReviewed = false, nextId?: string) {
     if (saving || !text.trim() || !event) return
     setSaving(true)
     setError(false)
@@ -140,7 +147,12 @@ export default function Complete({ id }: { id: string }) {
             : { newCard: fresh.indexOf(i), role: i.role },
         ),
       })
-      leave(id)
+      if (nextId) {
+        setSaving(false)
+        window.location.hash = `#/complete/${encodeURIComponent(nextId)}`
+      } else {
+        leave(id)
+      }
     } catch {
       setError(true)
       setSaving(false)
@@ -259,9 +271,19 @@ export default function Complete({ id }: { id: string }) {
 
       {note.reviewedAt === null && (
         <div className="actions">
+          {otherUnreviewed.length > 0 && (
+            <button
+              type="button"
+              className="primary"
+              disabled={saving || !text.trim()}
+              onClick={() => void save(true, otherUnreviewed[0].id)}
+            >
+              Сохранить и следующая → (ещё {otherUnreviewed.length})
+            </button>
+          )}
           <button
             type="button"
-            className="primary"
+            className={otherUnreviewed.length > 0 ? 'secondary' : 'primary'}
             disabled={saving || !text.trim()}
             onClick={() => void save(true)}
           >

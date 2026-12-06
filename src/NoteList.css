@@ -57,11 +57,63 @@
 
 .role {
   display: inline-block;
-  margin-left: 6px;
   padding: 2px 10px;
   font-size: 12px;
   color: var(--accent);
   background: var(--surface);
   border: 1px solid var(--accent);
   border-radius: 12px;
+}
+
+.row-group {
+  margin-bottom: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--accent);
+}
+
+.row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.row-meta .when {
+  margin-top: 0;
+}
+
+.unreviewed-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  background: var(--accent);
+  border-radius: 50%;
+}
+
+.row-card-chip {
+  display: inline-block;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 8px;
+  font-size: 12px;
+  color: var(--text-h);
+  background: var(--chip-bg);
+  border-radius: 999px;
+}
+
+.row-card-chip.place {
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.row-card-chip.more {
+  color: var(--text);
+  background: var(--surface);
 }

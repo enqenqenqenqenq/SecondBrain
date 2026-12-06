@@ -6,7 +6,7 @@ import { foldedFor, parseQuery } from './search'
 import { describeEvent, isUnreviewed, yearEvent } from './storage'
 import type { Card, EventTime } from './storage'
 import TimeSheet from './TimeSheet'
-import { useCardFeed, useCards } from './useCards'
+import { useCardFeed, useCards, useNoteCards } from './useCards'
 import { useNotes } from './useNotes'
 import { useNow } from './useNow'
 import './Feed.css'
@@ -66,6 +66,7 @@ export default function Feed() {
   const [chosenPlace, setPlaceId] = useState(saved.placeId)
   const [chooser, setChooser] = useState<'person' | 'place' | null>(null)
   const cards = useCards()
+  const noteCards = useNoteCards()
   // Если выбранную карточку удалили, фильтр по ней не действует
   const exists = (id: string | null) =>
     id && cards?.some((c) => c.id === id) !== false ? id : null
@@ -126,6 +127,21 @@ export default function Feed() {
   const nothingFound = notes && notes.length > 0 && shown?.length === 0
   const onlyUnreviewed =
     unreviewed && !period && words.length === 0 && linked.length === 0 && unreviewedTotal === 0
+  const activeCount = [
+    query.trim() !== '',
+    unreviewed,
+    period !== null,
+    personId !== null,
+    placeId !== null,
+  ].filter(Boolean).length
+
+  function resetAllFilters() {
+    changeQuery('')
+    changeUnreviewed(false)
+    changePeriod(null)
+    changePerson(null)
+    changePlace(null)
+  }
 
   return (
     <main className="feed">
@@ -181,13 +197,20 @@ export default function Feed() {
               Неразобранные <span className="badge">{unreviewedTotal}</span>
             </button>
           </div>
-          <p className="count" role="status">
-            Записей: {shown?.length ?? 0}
-          </p>
+          <div className="count-row">
+            <p className="count" role="status">
+              Записей: {shown?.length ?? 0}
+            </p>
+            {activeCount >= 2 && (
+              <button type="button" className="count-reset" onClick={resetAllFilters}>
+                Сбросить всё
+              </button>
+            )}
+          </div>
         </>
       )}
 
-      {shown && <NoteList notes={shown} now={now} words={words} />}
+      {shown && <NoteList notes={shown} now={now} words={words} noteCards={noteCards} grouped />}
 
       {failed && <p className="empty">Не удалось прочитать записи</p>}
       {notes?.length === 0 && <p className="empty">Пока пусто</p>}

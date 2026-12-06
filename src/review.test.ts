@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayReview } from './review'
+import { allUnreviewedNotes, dayReview } from './review'
 import { dayEvent, minuteEvent, monthEvent } from './storage'
 import type { EventTime, Note } from './storage'
 
@@ -61,5 +61,12 @@ describe('итоги дня', () => {
     expect(review.today).toEqual([])
     expect(review.total).toBe(1)
     expect(dayReview([], now).total).toBe(0)
+  })
+
+  it('собирает все неразобранные записи по всем дням от старых к новым', () => {
+    const old = note(dayEvent(2026, 11, 10))
+    const done = note(dayEvent(2026, 11, 15), true)
+    const fresh = note(dayEvent(2026, 11, 20))
+    expect(allUnreviewedNotes([fresh, done, old]).map((n) => n.id)).toEqual([old.id, fresh.id])
   })
 })

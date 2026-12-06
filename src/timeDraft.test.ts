@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changePrecision, draftFromEvent, eventFromDraft } from './timeDraft'
+import { changePrecision, draftFromEvent, eventFromDraft, timePresets } from './timeDraft'
 import { dayEvent, minuteEvent, monthEvent, rangeEvent, seasonEvent, yearEvent } from './storage'
 
 describe('круг: время в ввод и обратно', () => {
@@ -109,5 +109,33 @@ describe('неполный и невозможный ввод даёт пуст�
 
   it('диапазон наоборот', () => {
     expect(eventFromDraft({ ...base, precision: 'range', fromYear: 2022, toYear: 2020 })).toBeNull()
+  })
+})
+
+describe('быстрые пресеты дат', () => {
+  const now = new Date(2026, 10, 17, 14, 5) // 17 ноя 2026
+
+  it('возвращает полный набор пресетов и прошлое лето этого года осенью', () => {
+    const presets = timePresets(now)
+    expect(presets.map((p) => p.label)).toEqual([
+      'Сейчас',
+      'Сегодня',
+      'Вчера',
+      'Неделю назад',
+      'Этот месяц',
+      'Прошлым летом',
+    ])
+    expect(presets[0].event).toEqual(minuteEvent(2026, 11, 17, 14, 5))
+    expect(presets[2].event).toEqual(dayEvent(2026, 11, 16))
+    expect(presets[5].event).toEqual(seasonEvent(2026, 'summer'))
+  })
+
+  it('учитывает список разрешённых точностей и прошлое лето весной', () => {
+    const spring = new Date(2026, 3, 10, 9, 0) // апр 2026 -> лето 2025
+    const presets = timePresets(spring, ['day', 'month', 'season'])
+    expect(presets.some((p) => p.label === 'Сейчас')).toBe(false)
+    expect(presets.find((p) => p.label === 'Прошлым летом')?.event).toEqual(
+      seasonEvent(2025, 'summer'),
+    )
   })
 })

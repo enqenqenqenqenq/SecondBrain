@@ -115,3 +115,56 @@ export function changePrecision(draft: TimeDraft, precision: Precision): TimeDra
   }
   return { ...draft, precision }
 }
+
+export interface TimePreset {
+  label: string
+  event: EventTime
+}
+
+// Быстрые пресеты для выбора времени или фильтра по периоду с учётом разрешённых точностей
+export function timePresets(now: Date, precisions?: Precision[]): TimePreset[] {
+  const allowed = (p: Precision) => !precisions || precisions.includes(p)
+  const presets: TimePreset[] = []
+  if (allowed('minute')) {
+    presets.push({
+      label: 'Сейчас',
+      event: minuteEvent(
+        now.getFullYear(),
+        now.getMonth() + 1,
+        now.getDate(),
+        now.getHours(),
+        now.getMinutes(),
+      ),
+    })
+  }
+  if (allowed('day')) {
+    presets.push({
+      label: 'Сегодня',
+      event: dayEvent(now.getFullYear(), now.getMonth() + 1, now.getDate()),
+    })
+    const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
+    presets.push({
+      label: 'Вчера',
+      event: dayEvent(yesterday.getFullYear(), yesterday.getMonth() + 1, yesterday.getDate()),
+    })
+    const weekAgo = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7)
+    presets.push({
+      label: 'Неделю назад',
+      event: dayEvent(weekAgo.getFullYear(), weekAgo.getMonth() + 1, weekAgo.getDate()),
+    })
+  }
+  if (allowed('month')) {
+    presets.push({
+      label: 'Этот месяц',
+      event: monthEvent(now.getFullYear(), now.getMonth() + 1),
+    })
+  }
+  if (allowed('season')) {
+    const summerYear = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1
+    presets.push({
+      label: 'Прошлым летом',
+      event: seasonEvent(summerYear, 'summer'),
+    })
+  }
+  return presets
+}

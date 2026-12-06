@@ -137,10 +137,29 @@
   cursor: pointer;
 }
 
-.count {
+.count-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   margin: 10px 0 4px;
+}
+
+.count {
+  margin: 0;
   font-size: 13px;
   color: var(--text);
+}
+
+.count-reset {
+  padding: 2px 8px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 999px;
 }
 
 @media (max-width: 520px) {

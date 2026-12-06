@@ -32,12 +32,14 @@ export {
   listNotesOfCard,
   listCardFeed,
   listRelatedCards,
+  listAllNoteCards,
   countNotesOfCard,
   cardStats,
   watchCardsOfNote,
   watchNotesOfCard,
   watchCardFeed,
   watchRelatedCards,
+  watchAllNoteCards,
   watchCardStats,
 } from './links'
 export type { CardOfNote, CardFeedEntry, CardStats, RelatedCard } from './links'

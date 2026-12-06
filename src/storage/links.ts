@@ -304,3 +304,35 @@ export function watchNotesOfCard(
   })
   return () => subscription.unsubscribe()
 }
+
+// Все привязанные карточки для каждой живой записи. Для информативных строк ленты.
+export async function listAllNoteCards(): Promise<Map<string, CardOfNote[]>> {
+  const links = (
+    await db.links.filter((l) => l.deletedAt === null && l.ownerType === 'note').toArray()
+  ).sort((a, b) => a.createdAt - b.createdAt)
+  const cardIds = [...new Set(links.map((l) => l.cardId))]
+  const cards = new Map<string, Card>()
+  ;(await db.cards.bulkGet(cardIds)).forEach((c) => {
+    if (c && c.deletedAt === null) cards.set(c.id, c)
+  })
+  const result = new Map<string, CardOfNote[]>()
+  for (const link of links) {
+    const card = cards.get(link.cardId)
+    if (!card) continue
+    const list = result.get(link.ownerId)
+    if (list) list.push({ card, role: link.role })
+    else result.set(link.ownerId, [{ card, role: link.role }])
+  }
+  return result
+}
+
+export function watchAllNoteCards(
+  onChange: (map: Map<string, CardOfNote[]>) => void,
+  onError?: (error: unknown) => void,
+): () => void {
+  const subscription = liveQuery(() => listAllNoteCards()).subscribe({
+    next: onChange,
+    error: onError,
+  })
+  return () => subscription.unsubscribe()
+}

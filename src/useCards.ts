@@ -1,12 +1,19 @@
 import { useEffect, useState } from 'react'
-import { watchCardFeed, watchCards, watchRelatedCards } from './storage'
-import type { Card, CardFeedEntry, RelatedCard } from './storage'
+import { watchAllNoteCards, watchCardFeed, watchCards, watchRelatedCards } from './storage'
+import type { Card, CardFeedEntry, CardOfNote, RelatedCard } from './storage'
 
 // Все карточки людей и мест. Список обновляется сам. Пока читаем, null.
 export function useCards(): Card[] | null {
   const [cards, setCards] = useState<Card[] | null>(null)
   useEffect(() => watchCards(setCards), [])
   return cards
+}
+
+// Карта привязанных карточек для каждой записи. Пока читаем, null.
+export function useNoteCards(): Map<string, CardOfNote[]> | null {
+  const [map, setMap] = useState<Map<string, CardOfNote[]> | null>(null)
+  useEffect(() => watchAllNoteCards(setMap), [])
+  return map
 }
 
 // Лента одной карточки с ролями. Без карточки или пока читаем, null.

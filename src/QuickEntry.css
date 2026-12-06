@@ -36,23 +36,121 @@
   border-color: var(--accent);
 }
 
+.quick-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.chip-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .chip {
   align-self: flex-start;
-  padding: 4px 12px;
+  padding: 5px 12px;
+  font: inherit;
   font-size: 14px;
   color: var(--text);
+  cursor: pointer;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 999px;
 }
 
-/* Плашка становится заметной, когда время взято из самого текста: человек должен видеть,
-   что запись ляжет не на «сейчас», а на ту дату, о которой он написал */
+/* Плашка становится заметной, когда время взято из самого текста или задано вручную */
 .chip.from-text {
   font-weight: 600;
   color: var(--accent);
   background: none;
   border-color: var(--accent);
+}
+
+.chip-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font: inherit;
+  font-size: 16px;
+  color: var(--text);
+  cursor: pointer;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+}
+
+.quick-counter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.quick-clear-text {
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  color: var(--danger);
+  cursor: pointer;
+  background: none;
+  border: none;
+}
+
+.quick-mentions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quick-mention-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  font-size: 13px;
+  color: var(--text-h);
+  background: var(--chip-bg);
+  border: 1px solid var(--chip-border);
+  border-radius: 999px;
+}
+
+.quick-mention-role,
+.quick-mention-remove {
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  color: var(--accent);
+  cursor: pointer;
+  background: none;
+  border: none;
+}
+
+.quick-mention-remove {
+  font-size: 15px;
+  color: var(--text);
+}
+
+.notice-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.notice-link {
+  font-weight: 700;
+  color: var(--toast-link);
+  text-decoration: none;
 }
 
 .save {

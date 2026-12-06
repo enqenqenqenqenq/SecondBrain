@@ -4,8 +4,10 @@ import { buildCompletion, pruneMentions } from './mentions'
 import type { Picked } from './mentions'
 import MentionTextarea from './MentionTextarea'
 import { takeQuickEntryPrefill } from './quickEntryPrefill'
-import { completeNote, createNote, deleteNote, describeEvent } from './storage'
+import { completeNote, createNote, deleteNote, describeEvent, eventAt } from './storage'
+import type { EventTime, LinkRole } from './storage'
 import { parseTimeFromText } from './timeFromText'
+import TimeSheet from './TimeSheet'
 import { useCards } from './useCards'
 import { useNow } from './useNow'
 import './QuickEntry.css'
@@ -15,12 +17,36 @@ type Notice =
   | { kind: 'error' }
   | null
 
+const DRAFT_KEY = 'secondbrain:quick-draft'
 const clock = (d: Date) => d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+
+function readDraft(): string {
+  try {
+    return window.localStorage.getItem(DRAFT_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+function writeDraft(value: string) {
+  try {
+    if (value) window.localStorage.setItem(DRAFT_KEY, value)
+    else window.localStorage.removeItem(DRAFT_KEY)
+  } catch {
+    // в приватном режиме хранилище может быть недоступно
+  }
+}
+
+const nextRole = (role: LinkRole | null): LinkRole | null =>
+  role === 'with' ? 'mentioned' : role === 'mentioned' ? null : 'with'
+
+const roleLabel = (role: LinkRole | null): string =>
+  role === 'with' ? 'вместе' : role === 'mentioned' ? 'упомянут' : 'роль'
 
 export default function QuickEntry() {
   const [initial] = useState<{ text: string; picked: Picked[] }>(() => {
     const card = takeQuickEntryPrefill()
-    if (!card) return { text: '', picked: [] }
+    if (!card) return { text: readDraft(), picked: [] }
     return {
       text: `@${card.name} `,
       picked: [{ cardId: card.id, role: card.kind === 'person' ? 'with' : null }],
@@ -30,11 +56,22 @@ export default function QuickEntry() {
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState<Notice>(null)
   const [picked, setPicked] = useState<Picked[]>(initial.picked)
+  const [manualEvent, setManualEvent] = useState<EventTime | null>(null)
+  const [timeOpen, setTimeOpen] = useState(false)
+  const [dismissedKey, setDismissedKey] = useState<string | null>(null)
   const cards = useCards()
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const now = useNow()
+
   // Время из самого текста: «вчера в 14:30», «12 ноября», «прошлым летом»
   const fromText = useMemo(() => parseTimeFromText(text, now), [text, now])
+  const fromTextKey = fromText ? `${fromText.from}|${fromText.to}` : null
+  const activeFromText = fromText && fromTextKey !== dismissedKey ? fromText : null
+  const activeEvent = manualEvent ?? activeFromText
+
+  useEffect(() => {
+    writeDraft(text)
+  }, [text])
 
   // Сообщение «Записано» гаснет само
   useEffect(() => {
@@ -43,18 +80,25 @@ export default function QuickEntry() {
     return () => clearTimeout(timer)
   }, [notice])
 
+  const cardMap = useMemo(() => new Map((cards ?? []).map((c) => [c.id, c])), [cards])
+  const activeMentions = useMemo(
+    () => pruneMentions(text, picked, cards ?? []),
+    [text, picked, cards],
+  )
+
   async function save() {
     const value = text.trim()
     if (!value || saving) return
     setSaving(true)
-    // Поле очищается сразу: то, что человек успеет набрать дальше, не потеряется
-    // Упоминания, которые из текста стёрли, не привязываем
     const mentions = pruneMentions(text, picked, cards ?? [])
+    const chosenEvent = activeEvent
+    // Поле очищается сразу: то, что человек успеет набрать дальше, не потеряется
     setText('')
     setPicked([])
+    setManualEvent(null)
+    setDismissedKey(null)
     try {
-      // Время из текста важнее времени сохранения: человек уже сказал, когда это было
-      const note = await createNote(value, fromText ?? undefined)
+      const note = await createNote(value, chosenEvent ?? undefined)
       let unlinked = false
       if (mentions.length > 0) {
         try {
@@ -67,6 +111,7 @@ export default function QuickEntry() {
     } catch {
       setText((current) => (current.trim() ? `${value}\n${current}` : value))
       setPicked((current) => [...mentions, ...current])
+      setManualEvent(chosenEvent)
       setNotice({ kind: 'error' })
     } finally {
       setSaving(false)
@@ -77,9 +122,9 @@ export default function QuickEntry() {
   // Отмена: запись удаляется, а текст возвращается в поле, чтобы мысль не пропала
   async function undo() {
     if (notice?.kind !== 'saved') return
-    const { id, text: saved, picked: savedPicked } = notice
+    const { id, text: savedText, picked: savedPicked } = notice
     await deleteNote(id)
-    setText((current) => (current.trim() ? `${saved}\n${current}` : saved))
+    setText((current) => (current.trim() ? `${savedText}\n${current}` : savedText))
     setPicked((current) => [...savedPicked, ...current])
     setNotice(null)
     inputRef.current?.focus()
@@ -90,6 +135,22 @@ export default function QuickEntry() {
       e.preventDefault()
       void save()
     }
+  }
+
+  function clearTime() {
+    if (manualEvent) {
+      setManualEvent(null)
+    } else if (fromTextKey) {
+      setDismissedKey(fromTextKey)
+    }
+  }
+
+  function clearDraft() {
+    setText('')
+    setPicked([])
+    setManualEvent(null)
+    setDismissedKey(null)
+    inputRef.current?.focus()
   }
 
   return (
@@ -107,15 +168,83 @@ export default function QuickEntry() {
         onChange={setText}
         onPick={(p) => setPicked((list) => [...list, p])}
         onKeyDown={onKeyDown}
-        placeholder="Заметка"
+        placeholder="Запишите мысль… (@ для человека или места, дату можно текстом)"
         autoFocus
       />
 
-      {fromText ? (
-        <div className="chip from-text">Из текста: {describeEvent(fromText, now)}</div>
-      ) : (
-        <div className="chip">Сегодня, {clock(now)}</div>
+      {activeMentions.length > 0 && (
+        <ul className="quick-mentions" aria-label="Привязанные упоминания">
+          {activeMentions.map((item, idx) => {
+            const existing = 'cardId' in item ? cardMap.get(item.cardId) : undefined
+            const label = existing?.name ?? ('newCard' in item ? item.newCard.name : '')
+            const kind = existing?.kind ?? ('newCard' in item ? item.newCard.kind : 'person')
+            if (!label) return null
+            return (
+              <li key={idx} className={`quick-mention-chip ${kind}`}>
+                <span>{label}</span>
+                {kind === 'person' && (
+                  <button
+                    type="button"
+                    className="quick-mention-role"
+                    onClick={() =>
+                      setPicked((list) =>
+                        list.map((entry) =>
+                          entry === item ? { ...entry, role: nextRole(entry.role) } : entry,
+                        ),
+                      )
+                    }
+                  >
+                    {roleLabel(item.role)}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="quick-mention-remove"
+                  aria-label={`Убрать упоминание ${label}`}
+                  onClick={() => setPicked((list) => list.filter((entry) => entry !== item))}
+                >
+                  ×
+                </button>
+              </li>
+            )
+          })}
+        </ul>
       )}
+
+      <div className="quick-meta-row">
+        <div className="chip-row">
+          <button
+            type="button"
+            className={activeEvent ? 'chip from-text' : 'chip'}
+            onClick={() => setTimeOpen(true)}
+            title="Нажмите, чтобы выбрать другое время"
+          >
+            {manualEvent
+              ? describeEvent(manualEvent, now)
+              : activeFromText
+                ? `Из текста: ${describeEvent(activeFromText, now)}`
+                : `Сегодня, ${clock(now)}`}
+          </button>
+          {activeEvent && (
+            <button
+              type="button"
+              className="chip-clear"
+              aria-label="Сбросить выбранное время"
+              onClick={clearTime}
+            >
+              ×
+            </button>
+          )}
+        </div>
+        {text.length > 300 && (
+          <div className="quick-counter">
+            <span>{text.length} зн.</span>
+            <button type="button" className="quick-clear-text" onClick={clearDraft}>
+              Очистить
+            </button>
+          </div>
+        )}
+      </div>
 
       <button
         type="button"
@@ -131,13 +260,30 @@ export default function QuickEntry() {
         {notice?.kind === 'saved' && (
           <>
             <span>{notice.unlinked ? 'Записано, но упоминания не привязались' : 'Записано'}</span>
-            <button type="button" onClick={() => void undo()}>
-              Отменить
-            </button>
+            <div className="notice-actions">
+              <a className="notice-link" href={`#/complete/${encodeURIComponent(notice.id)}`}>
+                Дополнить
+              </a>
+              <button type="button" onClick={() => void undo()}>
+                Отменить
+              </button>
+            </div>
           </>
         )}
         {notice?.kind === 'error' && <span>Не удалось сохранить. Текст остался в поле.</span>}
       </div>
+
+      {timeOpen && (
+        <TimeSheet
+          event={activeEvent ?? eventAt(now)}
+          now={now}
+          onSave={(ev) => {
+            setManualEvent(ev)
+            setTimeOpen(false)
+          }}
+          onClose={() => setTimeOpen(false)}
+        />
+      )}
     </main>
   )
 }

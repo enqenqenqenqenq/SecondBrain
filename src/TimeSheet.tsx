@@ -8,6 +8,7 @@ import {
   changePrecision,
   draftFromEvent,
   eventFromDraft,
+  timePresets,
 } from './timeDraft'
 import type { TimeDraft } from './timeDraft'
 import './TimeSheet.css'
@@ -69,6 +70,7 @@ export default function TimeSheet({
 
   const set = (patch: Partial<TimeDraft>) => setDraft((d) => ({ ...d, ...patch }))
   const built = eventFromDraft(draft)
+  const presets = timePresets(now, precisions)
 
   return (
     <dialog
@@ -101,6 +103,21 @@ export default function TimeSheet({
           Отмена
         </button>
       </div>
+
+      {presets.length > 0 && (
+        <div className="presets" role="group" aria-label="Быстрый выбор">
+          {presets.map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              className="preset"
+              onClick={() => setDraft(draftFromEvent(preset.event))}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="chips" role="group" aria-label="Точность">
         {PRECISIONS.filter((p) => !precisions || precisions.includes(p.value)).map((p) => (
