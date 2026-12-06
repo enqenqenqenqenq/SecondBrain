@@ -20,6 +20,15 @@ export default defineConfig({
         display: 'standalone',
         theme_color: '#3B6FD4',
         background_color: '#16171d',
+        share_target: {
+          action: './',
+          method: 'GET',
+          params: {
+            title: 'title',
+            text: 'text',
+            url: 'url',
+          },
+        },
         // Быстрый запуск: при долгом нажатии на значок приложения предлагается «Новая запись»
         shortcuts: [
           {

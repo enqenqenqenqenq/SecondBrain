@@ -4,6 +4,7 @@ import { ROLE_LABELS_LOWER } from './copy'
 import { openFeedWithCard, openFeedWithTag } from './feedFilters'
 import { dateGroupLabel, isApproximate } from './noteFormat'
 import { isFutureNote, isNoteDone, isOverdueTask, isTaskLike, NOTE_KIND_LABELS } from './planning'
+import { triggerHaptic } from './preferences'
 import { REPEAT_LABELS } from './reminders'
 import { findRanges, makeSnippet, splitByRanges } from './search'
 import { describeEvent, isUnreviewed, toggleNoteDone } from './storage'
@@ -230,137 +231,142 @@ export default function NoteList({
             }}
           >
             {groupHeading && <div className="row-group">{groupHeading}</div>}
-            {swipeDx > 24 && (
-              <div className="row-swipe-hint right">
-                {isUnreviewed(note) ? '✓ Разобрано' : '↺ Вернуть в неразобранные'}
-              </div>
-            )}
-            {swipeDx < -24 && (
-              <div className="row-swipe-hint left">
-                {typeof note.archivedAt === 'number' ? 'Из архива' : 'В архив'}
-              </div>
-            )}
-            <div className="row-body">
-              {selectMode && (
-                <input
-                  type="checkbox"
-                  className="row-select-check"
-                  checked={selected}
-                  aria-label="Выбрать запись"
-                  onChange={() => onToggleSelect?.(note.id)}
-                  onClick={(e) => e.stopPropagation()}
-                />
-              )}
-              {taskLike && !selectMode && (
-                <button
-                  type="button"
-                  className={done ? 'task-check done' : 'task-check'}
-                  aria-label={done ? 'Снять отметку выполнения' : 'Отметить выполненной'}
-                  aria-pressed={done}
-                  onClick={(e) => {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    void toggleNoteDone(note.id)
-                  }}
-                >
-                  {done ? '✓' : ''}
-                </button>
-              )}
-              <div className="row-content">
-                {note.title && <div className="row-title">{note.title}</div>}
-                <div
-                  className={[
-                    'row-text',
-                    words.length > 0 ? 'searching' : '',
-                    expanded ? 'expanded' : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' ')}
-                >
-                  <RowText text={note.text} words={words} />
+            <div className="row-card">
+              {swipeDx > 24 && (
+                <div className="row-swipe-hint right">
+                  {isUnreviewed(note) ? '✓ Разобрано' : '↺ Вернуть в неразобранные'}
                 </div>
-                {canExpand && (
+              )}
+              {swipeDx < -24 && (
+                <div className="row-swipe-hint left">
+                  {typeof note.archivedAt === 'number' ? 'Из архива' : 'В архив'}
+                </div>
+              )}
+              <div className="row-body">
+                {selectMode && (
+                  <input
+                    type="checkbox"
+                    className="row-select-check"
+                    checked={selected}
+                    aria-label="Выбрать запись"
+                    onChange={() => onToggleSelect?.(note.id)}
+                    onClick={(e) => e.stopPropagation()}
+                  />
+                )}
+                {taskLike && !selectMode && (
                   <button
                     type="button"
-                    className="row-expand-btn"
+                    className={done ? 'task-check done' : 'task-check'}
+                    aria-label={done ? 'Снять отметку выполнения' : 'Отметить выполненной'}
+                    aria-pressed={done}
                     onClick={(e) => {
                       e.preventDefault()
                       e.stopPropagation()
-                      toggleExpand(note.id)
+                      triggerHaptic('success')
+                      void toggleNoteDone(note.id)
                     }}
                   >
-                    {expanded ? 'Свернуть' : 'Показать полностью'}
+                    {done ? '✓' : ''}
                   </button>
                 )}
+                <div className="row-content">
+                  {note.title && <div className="row-title">{note.title}</div>}
+                  <div
+                    className={[
+                      'row-text',
+                      words.length > 0 ? 'searching' : '',
+                      expanded ? 'expanded' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                  >
+                    <RowText text={note.text} words={words} />
+                  </div>
+                  {canExpand && (
+                    <button
+                      type="button"
+                      className="row-expand-btn"
+                      onClick={(e) => {
+                        e.preventDefault()
+                        e.stopPropagation()
+                        toggleExpand(note.id)
+                      }}
+                    >
+                      {expanded ? 'Свернуть' : 'Показать полностью'}
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-            <div className="row-meta">
-              {note.pinned && (
-                <span className="pin-pill" title="Закреплено">
-                  📌
+              <div className="row-meta">
+                {note.pinned && (
+                  <span className="pin-pill" title="Закреплено">
+                    📌
+                  </span>
+                )}
+                {note.priority && note.priority !== 'normal' && (
+                  <span className={`priority-pill ${note.priority}`}>
+                    {note.priority === 'high' ? '! ' : ''}
+                    {NOTE_PRIORITY_LABELS[note.priority]}
+                  </span>
+                )}
+                {isUnreviewed(note) && (
+                  <span className="unreviewed-dot" title="Не разобрано" aria-label="Не разобрано" />
+                )}
+                {note.kind && note.kind !== 'note' && (
+                  <span className={`kind-pill kind-${note.kind}`}>
+                    {NOTE_KIND_LABELS[note.kind]}
+                  </span>
+                )}
+                <span className={isApproximate(note) ? 'when approx' : 'when'}>
+                  {describeEvent(note.event, now)}
                 </span>
-              )}
-              {note.priority && note.priority !== 'normal' && (
-                <span className={`priority-pill ${note.priority}`}>
-                  {note.priority === 'high' ? '! ' : ''}
-                  {NOTE_PRIORITY_LABELS[note.priority]}
-                </span>
-              )}
-              {isUnreviewed(note) && (
-                <span className="unreviewed-dot" title="Не разобрано" aria-label="Не разобрано" />
-              )}
-              {note.kind && note.kind !== 'note' && (
-                <span className={`kind-pill kind-${note.kind}`}>{NOTE_KIND_LABELS[note.kind]}</span>
-              )}
-              <span className={isApproximate(note) ? 'when approx' : 'when'}>
-                {describeEvent(note.event, now)}
-              </span>
-              {overdue && <span className="overdue-pill">Просрочено</span>}
-              {future && !done && !overdue && <span className="future-pill">Впереди</span>}
-              {checklist.length > 0 && (
-                <span className="check-pill">
-                  ☑ {checkDone}/{checklist.length}
-                </span>
-              )}
-              {note.repeat && (
-                <span className="check-pill" title={`Повтор: ${REPEAT_LABELS[note.repeat]}`}>
-                  ↻ {REPEAT_LABELS[note.repeat]}
-                </span>
-              )}
-              {note.conflictOf && <span className="role">копия при конфликте</span>}
-              {roles?.get(note.id) && (
-                <span className="role">{ROLE_LABELS_LOWER[roles.get(note.id)!]}</span>
-              )}
-              {shownCards.map((entry) => (
-                <button
-                  key={entry.card.id}
-                  type="button"
-                  className={`row-card-chip ${entry.card.kind}`}
-                  onClick={(e) => {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    openFeedWithCard(entry.card)
-                  }}
-                >
-                  {entry.card.name}
-                </button>
-              ))}
-              {extraCards > 0 && <span className="row-card-chip more">+{extraCards}</span>}
-              {shownTags.map((tag) => (
-                <button
-                  key={tag}
-                  type="button"
-                  className="tag-pill"
-                  onClick={(e) => {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    openFeedWithTag(tag)
-                  }}
-                >
-                  #{tag}
-                </button>
-              ))}
-              {extraTags > 0 && <span className="row-card-chip more">+#{extraTags}</span>}
+                {overdue && <span className="overdue-pill">Просрочено</span>}
+                {future && !done && !overdue && <span className="future-pill">Впереди</span>}
+                {checklist.length > 0 && (
+                  <span className="check-pill">
+                    ☑ {checkDone}/{checklist.length}
+                  </span>
+                )}
+                {note.repeat && (
+                  <span className="check-pill" title={`Повтор: ${REPEAT_LABELS[note.repeat]}`}>
+                    ↻ {REPEAT_LABELS[note.repeat]}
+                  </span>
+                )}
+                {note.conflictOf && <span className="role">копия при конфликте</span>}
+                {roles?.get(note.id) && (
+                  <span className="role">{ROLE_LABELS_LOWER[roles.get(note.id)!]}</span>
+                )}
+                {shownCards.map((entry) => (
+                  <button
+                    key={entry.card.id}
+                    type="button"
+                    className={`row-card-chip ${entry.card.kind}`}
+                    onClick={(e) => {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      openFeedWithCard(entry.card)
+                    }}
+                  >
+                    {entry.card.name}
+                  </button>
+                ))}
+                {extraCards > 0 && <span className="row-card-chip more">+{extraCards}</span>}
+                {shownTags.map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    className="tag-pill"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      openFeedWithTag(tag)
+                    }}
+                  >
+                    #{tag}
+                  </button>
+                ))}
+                {extraTags > 0 && <span className="row-card-chip more">+#{extraTags}</span>}
+              </div>
             </div>
           </a>
         )

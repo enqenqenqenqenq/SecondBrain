@@ -1,5 +1,6 @@
 import { overlaps } from './feedFilters'
 import { isFutureNote, isNoteDone, isOverdueTask, isTaskLike } from './planning'
+import type { WeekStart } from './preferences'
 import { dayEvent, monthEvent } from './storage'
 import type { Card, EventTime, Note } from './storage'
 import { isLeapYear } from './storage/fuzzyTime'
@@ -126,17 +127,17 @@ function buildDayData(
 const isActiveForCalendar = (n: Note): boolean =>
   n.deletedAt === null && typeof n.archivedAt !== 'number'
 
-// Построение сетки месяца (понедельник — первый день недели) с событиями, полосками и днями рождения
+// Построение сетки месяца (с учётом настройки первого дня недели) с событиями, полосками и днями рождения
 export function buildMonthGrid(
   year: number,
   month: number,
   notes: Note[],
   cards: Card[],
   now: Date,
+  weekStart: WeekStart = 'mon',
 ): CalendarDayCell[] {
   const firstOfMonth = new Date(year, month - 1, 1)
-  const firstIsoWeekday = firstOfMonth.getDay() || 7 // Пн=1..Вс=7
-  const offsetDays = firstIsoWeekday - 1
+  const offsetDays = weekStart === 'sun' ? firstOfMonth.getDay() : (firstOfMonth.getDay() || 7) - 1
   const lastDay = new Date(year, month, 0).getDate()
   const totalCells = offsetDays + lastDay <= 35 ? 35 : 42
 
@@ -291,10 +292,15 @@ export interface CalendarWeekDay {
   birthdays: Card[]
 }
 
-export function startOfIsoWeek(year: number, month: number, day: number): Date {
+export function startOfIsoWeek(
+  year: number,
+  month: number,
+  day: number,
+  weekStart: WeekStart = 'mon',
+): Date {
   const date = new Date(year, month - 1, day)
-  const isoWeekday = date.getDay() || 7
-  return new Date(year, month - 1, day - (isoWeekday - 1))
+  const offset = weekStart === 'sun' ? date.getDay() : (date.getDay() || 7) - 1
+  return new Date(year, month - 1, day - offset)
 }
 
 function timedStartOnDay(note: Note, dayKey: string): { hour: number; minute: number } | null {
@@ -314,7 +320,7 @@ function timedStartOnDay(note: Note, dayKey: string): { hour: number; minute: nu
   return null
 }
 
-// Сетка недели (Пн–Вс) с разделением на «весь день» и почасовую шкалу
+// Сетка недели (с Пн или с Вс) с разделением на «весь день» и почасовую шкалу
 export function buildWeekGrid(
   anchorYear: number,
   anchorMonth: number,
@@ -322,8 +328,9 @@ export function buildWeekGrid(
   notes: Note[],
   cards: Card[],
   now: Date,
+  weekStart: WeekStart = 'mon',
 ): CalendarWeekDay[] {
-  const monday = startOfIsoWeek(anchorYear, anchorMonth, anchorDay)
+  const weekOrigin = startOfIsoWeek(anchorYear, anchorMonth, anchorDay, weekStart)
   const exactNotes = notes.filter((n) => isActiveForCalendar(n) && isExactForDay(n.event))
   const peopleWithBday = cards.filter(
     (c) => c.deletedAt === null && c.kind === 'person' && c.birthday !== null,
@@ -332,7 +339,7 @@ export function buildWeekGrid(
 
   const days: CalendarWeekDay[] = []
   for (let i = 0; i < 7; i++) {
-    const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i)
+    const d = new Date(weekOrigin.getFullYear(), weekOrigin.getMonth(), weekOrigin.getDate() + i)
     const cy = d.getFullYear()
     const cm = d.getMonth() + 1
     const cd = d.getDate()
@@ -350,7 +357,7 @@ export function buildWeekGrid(
       year: cy,
       month: cm,
       day: cd,
-      weekdayIndex: i,
+      weekdayIndex: (d.getDay() + 6) % 7,
       isToday: data.key === todayKey,
       allDay,
       timed,
@@ -381,6 +388,7 @@ export function buildYearHeatmap(
   notes: Note[],
   cards: Card[],
   now: Date,
+  weekStart: WeekStart = 'mon',
 ): YearMonthSummary[] {
   const exactNotes = notes.filter((n) => isActiveForCalendar(n) && isExactForDay(n.event))
   const peopleWithBday = cards.filter(
@@ -390,7 +398,8 @@ export function buildYearHeatmap(
 
   const months: YearMonthSummary[] = []
   for (let month = 1; month <= 12; month++) {
-    const firstIso = new Date(year, month - 1, 1).getDay() || 7
+    const firstDate = new Date(year, month - 1, 1)
+    const firstOffset = weekStart === 'sun' ? firstDate.getDay() : (firstDate.getDay() || 7) - 1
     const lastDay = new Date(year, month, 0).getDate()
     const days: YearMonthDay[] = []
     let totalCount = 0
@@ -413,7 +422,7 @@ export function buildYearHeatmap(
         isToday: key === todayKey,
       })
     }
-    months.push({ month, firstOffset: firstIso - 1, days, totalCount })
+    months.push({ month, firstOffset, days, totalCount })
   }
   return months
 }

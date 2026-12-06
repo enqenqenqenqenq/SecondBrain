@@ -18,7 +18,9 @@ import type { Picked } from './mentions'
 import MentionTextarea from './MentionTextarea'
 import { isApproximate } from './noteFormat'
 import { NOTE_KIND_LABELS } from './planning'
+import { triggerHaptic } from './preferences'
 import { REMIND_OPTIONS, REPEAT_LABELS } from './reminders'
+import { isVoiceInputSupported, startVoiceDictation } from './voiceInput'
 import { completeNote, createNote, dayEvent, describeEvent, eventAt } from './storage'
 import type {
   ChecklistItem,
@@ -131,6 +133,29 @@ export default function FullEntry() {
   const detectedTags = useMemo(() => extractTags(text), [text])
   const now = useNow()
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const voiceStopRef = useRef<(() => void) | null>(null)
+  const [dictating, setDictating] = useState(false)
+  const voiceSupported = useMemo(() => isVoiceInputSupported(), [])
+
+  useEffect(() => () => voiceStopRef.current?.(), [])
+
+  function toggleVoice() {
+    if (dictating) {
+      voiceStopRef.current?.()
+      voiceStopRef.current = null
+      setDictating(false)
+      return
+    }
+    setDictating(true)
+    voiceStopRef.current = startVoiceDictation({
+      onResult: (chunk) =>
+        setText((prev) => `${prev}${prev === '' || /\s$/.test(prev) ? '' : ' '}${chunk}`),
+      onEnd: () => {
+        voiceStopRef.current = null
+        setDictating(false)
+      },
+    })
+  }
 
   const fromText = useMemo(() => parseTimeFromText(text, now), [text, now])
   const fromTextKey = fromText ? `${fromText.from}|${fromText.to}` : null
@@ -203,6 +228,7 @@ export default function FullEntry() {
         await completeNote(note.id, buildCompletion([], allLinked))
       }
       clearComposeDraft()
+      triggerHaptic('success')
       window.location.hash = '#/feed'
     } catch {
       setError(true)
@@ -287,6 +313,16 @@ export default function FullEntry() {
           Подробности
         </label>
         <FormatToolbar textareaRef={inputRef} value={text} onChange={setText} />
+        {voiceSupported && (
+          <button
+            type="button"
+            className={dictating ? 'voice-btn active' : 'voice-btn'}
+            aria-pressed={dictating}
+            onClick={toggleVoice}
+          >
+            {dictating ? '⏹ Стоп' : '🎤 Голосовой ввод'}
+          </button>
+        )}
         <MentionTextarea
           id="full-text"
           inputRef={inputRef}

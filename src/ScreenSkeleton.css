@@ -1,0 +1,50 @@
+.screen-skeleton {
+  box-sizing: border-box;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 20px 16px;
+}
+
+.skel-bar,
+.skel-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+  animation: skel-pulse 1.3s ease-in-out infinite;
+}
+
+.skel-bar.title {
+  width: 42%;
+  height: 24px;
+  margin-bottom: 12px;
+}
+
+.skel-bar.search {
+  width: 100%;
+  height: 40px;
+  margin-bottom: 14px;
+  border-radius: 20px;
+}
+
+.skel-card {
+  width: 100%;
+  height: 76px;
+  margin-bottom: 10px;
+}
+
+@keyframes skel-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skel-bar,
+  .skel-card {
+    animation: none;
+  }
+}

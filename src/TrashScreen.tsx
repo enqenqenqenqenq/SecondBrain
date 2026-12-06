@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import EmptyState from './EmptyState'
 import { clearNoteRevisions } from './noteHistory'
 import { isTaskLike, NOTE_KIND_LABELS } from './planning'
 import {
@@ -88,7 +89,13 @@ export default function TrashScreen() {
       )}
 
       {deleted === null ? null : deleted.length === 0 ? (
-        <p className="empty">Корзина пуста.</p>
+        <EmptyState
+          icon="🗑️"
+          title="Корзина пуста"
+          description="Удалённые записи будут храниться здесь 30 дней перед окончательной очисткой."
+          actionLabel="Вернуться в ленту"
+          actionHref="#/feed"
+        />
       ) : (
         <ul className="trash-list">
           {deleted.map((note) => {

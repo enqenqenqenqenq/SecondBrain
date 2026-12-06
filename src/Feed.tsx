@@ -1,6 +1,8 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import CardFilterSheet from './CardFilterSheet'
 import { EMPTY_COPY, SCREEN_TITLES } from './copy'
+import EmptyState from './EmptyState'
+import ScreenSkeleton from './ScreenSkeleton'
 import {
   feedSaved as saved,
   filterNotes,
@@ -1009,6 +1011,7 @@ export default function Feed() {
         />
       )}
 
+      {notes === null && !failed && <ScreenSkeleton />}
       {failed && <p className="empty">Не удалось прочитать записи</p>}
       {notes?.length === 0 && (
         <section className="onboarding" aria-label="Первое знакомство">
@@ -1038,9 +1041,17 @@ export default function Feed() {
         </section>
       )}
       {nothingFound && (
-        <p className="empty">
-          {onlyUnreviewed ? EMPTY_COPY.feedAllReviewed : EMPTY_COPY.feedNoResults}
-        </p>
+        <EmptyState
+          icon="🔍"
+          title={onlyUnreviewed ? EMPTY_COPY.feedAllReviewed : EMPTY_COPY.feedNoResults}
+          description={
+            onlyUnreviewed
+              ? 'Все текущие заметки уже привязаны или проверены.'
+              : 'Попробуйте изменить запрос или сбросить фильтры.'
+          }
+          actionLabel={activeCount > 0 ? 'Сбросить фильтры' : undefined}
+          onAction={activeCount > 0 ? resetAllFilters : undefined}
+        />
       )}
 
       {chooser === 'person' && cards && (

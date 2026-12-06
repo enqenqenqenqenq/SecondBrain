@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   approximateEventsForMonth,
   buildAgenda,
@@ -11,8 +11,10 @@ import {
   toDateKey,
 } from './calendarLogic'
 import { setComposePrefill } from './composePrefill'
+import EmptyState from './EmptyState'
 import { formatBirthday } from './noteFormat'
 import { isNoteDone, isTaskLike, moveEventToDay, NOTE_KIND_LABELS, postponeEvent } from './planning'
+import { formatClockTime, readPreferences } from './preferences'
 import { dayEvent, describeEvent, toggleNoteDone, updateNote } from './storage'
 import type { Card, Note, NoteKind } from './storage'
 import TopBar from './TopBar'
@@ -193,6 +195,18 @@ export default function CalendarScreen({ initialDate }: { initialDate?: string }
   const [draggingNoteId, setDraggingNoteId] = useState<string | null>(null)
   const [dropTargetKey, setDropTargetKey] = useState<string | null>(null)
   const swipeStartRef = useRef<{ x: number; y: number } | null>(null)
+  const [prefs, setPrefs] = useState(readPreferences)
+
+  useEffect(() => {
+    const sync = () => setPrefs(readPreferences())
+    window.addEventListener('secondbrain:prefs-changed', sync)
+    return () => window.removeEventListener('secondbrain:prefs-changed', sync)
+  }, [])
+
+  const weekdayHeaders = useMemo(
+    () => (prefs.weekStart === 'sun' ? ['Вс', ...WEEKDAYS.slice(0, 6)] : WEEKDAYS),
+    [prefs.weekStart],
+  )
 
   const filteredNotes = useMemo(() => {
     if (!notes) return []
@@ -212,8 +226,8 @@ export default function CalendarScreen({ initialDate }: { initialDate?: string }
   }, [cards, cardFilterId])
 
   const grid = useMemo(
-    () => buildMonthGrid(viewYear, viewMonth, filteredNotes, filteredCards, now),
-    [viewYear, viewMonth, filteredNotes, filteredCards, now],
+    () => buildMonthGrid(viewYear, viewMonth, filteredNotes, filteredCards, now, prefs.weekStart),
+    [viewYear, viewMonth, filteredNotes, filteredCards, now, prefs.weekStart],
   )
   const approx = useMemo(
     () => approximateEventsForMonth(viewYear, viewMonth, filteredNotes),
@@ -238,9 +252,10 @@ export default function CalendarScreen({ initialDate }: { initialDate?: string }
             filteredNotes,
             filteredCards,
             now,
+            prefs.weekStart,
           )
         : [],
-    [mode, selectedParts, filteredNotes, filteredCards, now],
+    [mode, selectedParts, filteredNotes, filteredCards, now, prefs.weekStart],
   )
   const weekHours = useMemo(() => {
     let minH = 8
@@ -254,8 +269,11 @@ export default function CalendarScreen({ initialDate }: { initialDate?: string }
     return Array.from({ length: maxH - minH + 1 }, (_, i) => minH + i)
   }, [weekDays])
   const yearMonths = useMemo(
-    () => (mode === 'year' ? buildYearHeatmap(viewYear, filteredNotes, filteredCards, now) : []),
-    [mode, viewYear, filteredNotes, filteredCards, now],
+    () =>
+      mode === 'year'
+        ? buildYearHeatmap(viewYear, filteredNotes, filteredCards, now, prefs.weekStart)
+        : [],
+    [mode, viewYear, filteredNotes, filteredCards, now, prefs.weekStart],
   )
 
   const selectedCell = useMemo(
@@ -473,7 +491,7 @@ export default function CalendarScreen({ initialDate }: { initialDate?: string }
           )}
 
           <div className="cal-weekdays" aria-hidden="true">
-            {WEEKDAYS.map((w) => (
+            {weekdayHeaders.map((w) => (
               <span key={w}>{w}</span>
             ))}
           </div>
@@ -569,7 +587,12 @@ export default function CalendarScreen({ initialDate }: { initialDate?: string }
                 </button>
               </div>
               {selectedCell.notes.length === 0 && selectedCell.birthdays.length === 0 ? (
-                <p className="empty">На этот день ничего не запланировано.</p>
+                <EmptyState
+                  icon="📅"
+                  title="На этот день ничего не запланировано"
+                  actionLabel="+ На этот день"
+                  onAction={addOnSelectedDay}
+                />
               ) : (
                 <DayItems
                   notes={selectedCell.notes}
@@ -692,7 +715,9 @@ export default function CalendarScreen({ initialDate }: { initialDate?: string }
             <div className="cal-week-body">
               {weekHours.map((hour) => (
                 <div key={hour} className="cal-week-row">
-                  <div className="cal-week-hour-col">{String(hour).padStart(2, '0')}:00</div>
+                  <div className="cal-week-hour-col">
+                    {formatClockTime(hour, 0, prefs.timeFormat)}
+                  </div>
                   {weekDays.map((wd) => {
                     const items = wd.timed.filter((t) => t.hour === hour)
                     return (
@@ -711,8 +736,7 @@ export default function CalendarScreen({ initialDate }: { initialDate?: string }
                             }}
                           >
                             <span className="cal-week-time">
-                              {String(item.hour).padStart(2, '0')}:
-                              {String(item.minute).padStart(2, '0')}
+                              {formatClockTime(item.hour, item.minute, prefs.timeFormat)}
                             </span>{' '}
                             {item.note.title || item.note.text}
                           </a>

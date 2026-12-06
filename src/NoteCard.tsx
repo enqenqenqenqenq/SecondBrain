@@ -14,6 +14,7 @@ import { isApproximate } from './noteFormat'
 import { getNoteRevisions, recordNoteRevision } from './noteHistory'
 import type { NoteRevision } from './noteHistory'
 import { isNoteDone, isTaskLike, NOTE_KIND_LABELS, postponeEvent } from './planning'
+import { triggerHaptic } from './preferences'
 import {
   extractNoteLinks,
   findBacklinks,
@@ -740,7 +741,10 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
           <button
             type="button"
             className={isNoteDone(note) ? 'note-tool active' : 'note-tool'}
-            onClick={() => void toggleNoteDone(note.id)}
+            onClick={() => {
+              triggerHaptic('success')
+              void toggleNoteDone(note.id)
+            }}
           >
             {isNoteDone(note) ? '✓ Выполнено' : 'Отметить выполненной'}
           </button>

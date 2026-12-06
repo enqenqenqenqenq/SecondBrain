@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { readPreferences } from './preferences'
 import { isUnreviewed } from './storage'
 import { useNotes } from './useNotes'
 import type { Route } from './useHashRoute'
@@ -76,7 +77,23 @@ function TabIcon({ route }: { route: TabRoute }) {
 
 export default function BottomNav({ route }: { route: Route }) {
   const { notes } = useNotes()
+  const [hiddenTabs, setHiddenTabs] = useState(() => readPreferences().hiddenTabs)
   const unreviewed = useMemo(() => notes?.filter(isUnreviewed).length ?? 0, [notes])
+
+  useEffect(() => {
+    const sync = () => setHiddenTabs(readPreferences().hiddenTabs)
+    window.addEventListener('secondbrain:prefs-changed', sync)
+    return () => window.removeEventListener('secondbrain:prefs-changed', sync)
+  }, [])
+
+  const visibleTabs = useMemo(
+    () =>
+      TABS.filter(
+        (item) =>
+          item.route === 'entry' || item.route === 'settings' || !hiddenTabs.includes(item.route),
+      ),
+    [hiddenTabs],
+  )
 
   // Карточка записи открывается из ленты, поэтому подсвечиваем вкладку «Лента»
   const tab =
@@ -91,7 +108,7 @@ export default function BottomNav({ route }: { route: Route }) {
   return (
     <nav className="nav" aria-label="Разделы">
       <div className="nav-brand">SecondBrain</div>
-      {TABS.map((item) => (
+      {visibleTabs.map((item) => (
         <a key={item.route} href={item.href} aria-current={item.route === tab ? 'page' : undefined}>
           <span className="nav-icon-wrap">
             <TabIcon route={item.route} />

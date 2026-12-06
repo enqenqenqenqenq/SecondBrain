@@ -6,6 +6,7 @@ import MentionTextarea from './MentionTextarea'
 import { takeQuickEntryPrefill } from './quickEntryPrefill'
 import { setComposePrefill } from './composePrefill'
 import { ROLE_LABELS_LOWER, SCREEN_TITLES } from './copy'
+import { formatClockTime, triggerHaptic } from './preferences'
 import TopBar from './TopBar'
 import { completeNote, createNote, deleteNote, describeEvent, eventAt } from './storage'
 import type { EventTime, LinkRole } from './storage'
@@ -15,6 +16,7 @@ import { collectAllTags } from './tags'
 import { useCards } from './useCards'
 import { useNotes } from './useNotes'
 import { useNow } from './useNow'
+import { isVoiceInputSupported, startVoiceDictation } from './voiceInput'
 import './QuickEntry.css'
 
 type Notice =
@@ -23,7 +25,7 @@ type Notice =
   | null
 
 const DRAFT_KEY = 'secondbrain:quick-draft'
-const clock = (d: Date) => d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+const clock = (d: Date) => formatClockTime(d.getHours(), d.getMinutes())
 
 function readDraft(): string {
   try {
@@ -67,7 +69,12 @@ export default function QuickEntry() {
   const { notes: allNotes } = useNotes()
   const allTags = useMemo(() => collectAllTags(allNotes ?? []).map((t) => t.tag), [allNotes])
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const voiceStopRef = useRef<(() => void) | null>(null)
+  const [dictating, setDictating] = useState(false)
+  const voiceSupported = useMemo(() => isVoiceInputSupported(), [])
   const now = useNow()
+
+  useEffect(() => () => voiceStopRef.current?.(), [])
 
   // Время из самого текста: «вчера в 14:30», «12 ноября», «прошлым летом»
   const fromText = useMemo(() => parseTimeFromText(text, now), [text, now])
@@ -114,6 +121,7 @@ export default function QuickEntry() {
         }
       }
       setNotice({ kind: 'saved', id: note.id, text: note.text, picked: mentions, unlinked })
+      triggerHaptic('success')
     } catch {
       setText((current) => (current.trim() ? `${value}\n${current}` : value))
       setPicked((current) => [...mentions, ...current])
@@ -149,6 +157,24 @@ export default function QuickEntry() {
     } else if (fromTextKey) {
       setDismissedKey(fromTextKey)
     }
+  }
+
+  function toggleVoice() {
+    if (dictating) {
+      voiceStopRef.current?.()
+      voiceStopRef.current = null
+      setDictating(false)
+      return
+    }
+    setDictating(true)
+    voiceStopRef.current = startVoiceDictation({
+      onResult: (chunk) =>
+        setText((prev) => `${prev}${prev === '' || /\s$/.test(prev) ? '' : ' '}${chunk}`),
+      onEnd: () => {
+        voiceStopRef.current = null
+        setDictating(false)
+      },
+    })
   }
 
   function clearDraft() {
@@ -267,6 +293,16 @@ export default function QuickEntry() {
               onClick={clearTime}
             >
               ×
+            </button>
+          )}
+          {voiceSupported && (
+            <button
+              type="button"
+              className={dictating ? 'voice-btn active' : 'voice-btn'}
+              aria-pressed={dictating}
+              onClick={toggleVoice}
+            >
+              {dictating ? '⏹ Стоп' : '🎤 Голос'}
             </button>
           )}
         </div>

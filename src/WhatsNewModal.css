@@ -1,0 +1,28 @@
+.whats-new-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 8px 0 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.whats-new-item {
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 12px);
+}
+
+.whats-new-item strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 14px;
+  color: var(--text-h);
+}
+
+.whats-new-item p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+}

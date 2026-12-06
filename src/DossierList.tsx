@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { upcomingBirthdays } from './birthdays'
 import { EMPTY_COPY, SCREEN_TITLES } from './copy'
+import EmptyState from './EmptyState'
+import ScreenSkeleton from './ScreenSkeleton'
 import TopBar from './TopBar'
 import {
   avatarHue,
@@ -662,12 +664,28 @@ export default function DossierList() {
           )
         })}
       </ul>
+      {cards === null && <ScreenSkeleton />}
       {shown?.length === 0 && (
-        <p className="empty">
-          {cards && cards.some((c) => c.kind === kind)
-            ? EMPTY_COPY.dossierSearchEmpty
-            : EMPTY_COPY.dossierEmpty}
-        </p>
+        <EmptyState
+          icon={kind === 'person' ? '👤' : '📍'}
+          title={
+            cards && cards.some((c) => c.kind === kind)
+              ? EMPTY_COPY.dossierSearchEmpty
+              : EMPTY_COPY.dossierEmpty
+          }
+          actionLabel={
+            cards && cards.some((c) => c.kind === kind) ? 'Сбросить поиск' : 'Создать карточку'
+          }
+          onAction={() => {
+            if (cards && cards.some((c) => c.kind === kind)) {
+              changeQuery('')
+              setGroupFilter('')
+              setEmptyOnly(false)
+            } else {
+              setCreating(true)
+            }
+          }}
+        />
       )}
 
       <button

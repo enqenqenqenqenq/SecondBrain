@@ -164,5 +164,12 @@ describe('логика единого календаря', () => {
     expect(day6.count).toBe(3) // 2 активные записи + 1 ДР
     expect(day6.heat).toBe(2)
     expect(day6.isToday).toBe(true)
+
+    const sunGrid = buildMonthGrid(2026, 12, [], [], now, 'sun')
+    // 1 декабря 2026 — вторник, при начале с Вс: 29 ноя (Вс), 30 ноя (Пн), 1 дек (Вт)
+    expect(sunGrid[0].key).toBe('2026-11-29')
+    const sunWeek = buildWeekGrid(2026, 12, 6, [], [], now, 'sun')
+    expect(sunWeek[0].key).toBe('2026-12-06')
+    expect(sunWeek[0].weekdayIndex).toBe(6)
   })
 })

@@ -16,6 +16,20 @@
   --chip-bg: #e8ddf7;
   --chip-border: #7b4fbf;
 
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+  --shadow-sm: 0 1px 2px rgb(18 21 28 / 5%);
+  --shadow-md: 0 6px 18px rgb(18 21 28 / 8%);
+  --row-pad-y: 12px;
+  --row-gap: 8px;
+
   --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
 
   font: 18px/145% var(--sans);
@@ -36,34 +50,51 @@
    в index.html ещё до отрисовки, поэтому вспышки светлого фона не бывает. */
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --text: #9ca3af;
+  --text: #b0b7c4;
   --text-h: #f3f4f6;
   --bg: #16171d;
   --surface: #1f2028;
-  --border: #2e303a;
+  --border: #383b48;
   --disabled-bg: #262833;
-  --disabled-text: #6b7280;
+  --disabled-text: #848c9c;
   --toast-bg: #2e3140;
-  --danger: #ef6b5b;
-  --mark: rgb(110 155 255 / 35%);
+  --danger: #ff7868;
+  --mark: rgb(110 155 255 / 38%);
   --chip-bg: #2e2540;
-  --chip-border: #8a65c9;
+  --chip-border: #9a77db;
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 28%);
+  --shadow-md: 0 6px 20px rgb(0 0 0 / 40%);
 }
 
 :root[data-theme='amoled'] {
   color-scheme: dark;
-  --text: #a1a8b5;
+  --text: #b4bcc9;
   --text-h: #f8fafc;
   --bg: #000000;
   --surface: #0b0c10;
-  --border: #1e202a;
+  --border: #2a2d3a;
   --disabled-bg: #161820;
-  --disabled-text: #64748b;
+  --disabled-text: #7c8596;
   --toast-bg: #181a24;
-  --danger: #f07162;
-  --mark: rgb(110 155 255 / 35%);
+  --danger: #ff7d6e;
+  --mark: rgb(110 155 255 / 38%);
   --chip-bg: #1e1830;
-  --chip-border: #8a65c9;
+  --chip-border: #9a77db;
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 45%);
+  --shadow-md: 0 6px 20px rgb(0 0 0 / 60%);
+}
+
+:root[data-font-scale='small'] {
+  font-size: 14px;
+}
+
+:root[data-font-scale='large'] {
+  font-size: 19px;
+}
+
+:root[data-density='compact'] {
+  --row-pad-y: 8px;
+  --row-gap: 4px;
 }
 
 :root[data-accent='violet'] {
@@ -97,7 +128,12 @@ a {
   transition:
     background-color 150ms ease,
     border-color 150ms ease,
-    color 150ms ease;
+    color 150ms ease,
+    transform 80ms ease;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
 button:focus-visible,
@@ -130,6 +166,10 @@ summary:focus-visible {
   button,
   a {
     transition: none;
+  }
+
+  button:active:not(:disabled) {
+    transform: none;
   }
 
   .sheet[open],
@@ -169,6 +209,28 @@ summary:focus-visible {
 
 .screen-loading {
   min-height: 40vh;
+}
+
+.voice-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  margin-bottom: 6px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-h);
+  cursor: pointer;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill, 999px);
+}
+
+.voice-btn.active {
+  color: var(--accent-contrast);
+  background: var(--danger);
+  border-color: var(--danger);
 }
 
 /* Режим приватности: размывает личные тексты и имена на экране */

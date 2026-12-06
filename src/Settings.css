@@ -206,3 +206,56 @@
   border: 1px solid var(--danger);
   border-radius: 10px;
 }
+
+.prefs-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pref-group {
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.pref-group .segmented {
+  margin: 8px 0 0;
+}
+
+.pref-select,
+.pref-toggle {
+  height: 32px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-h);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.pref-toggle.active {
+  color: var(--accent-contrast);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.pref-tabs-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-top: 8px;
+}
+
+.pref-tab-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--text-h);
+  cursor: pointer;
+}
