@@ -85,11 +85,12 @@ export default function BottomNav({ route }: { route: Route }) {
     route.name === 'review' ||
     route.name === 'calendar'
       ? route.name
-      : route.name === 'dossier' || route.name === 'card'
+      : route.name === 'dossier' || route.name === 'card' || route.name === 'graph'
         ? 'dossier'
         : 'feed'
   return (
     <nav className="nav" aria-label="Разделы">
+      <div className="nav-brand">SecondBrain</div>
       {TABS.map((item) => (
         <a key={item.route} href={item.href} aria-current={item.route === tab ? 'page' : undefined}>
           <span className="nav-icon-wrap">

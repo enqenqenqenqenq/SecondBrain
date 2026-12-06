@@ -1,14 +1,18 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { installAndroidBackHandler } from './androidBack'
 import BottomNav from './BottomNav'
 import { clearUnlocked, getAutoLockMinutes, isLockOn, sessionUnlocked } from './lock'
 import LockScreen from './LockScreen'
 import PwaUpdateBanner from './PwaUpdateBanner'
 import QuickEntry from './QuickEntry'
 import ReminderBanner from './ReminderBanner'
+import ScrollToTop from './ScrollToTop'
 import Toast from './Toast'
 import type { ToastState } from './Toast'
 import { deleteNote, restoreNote } from './storage'
 import { useHashRoute } from './useHashRoute'
+
+const ShortcutsModal = lazy(() => import('./ShortcutsModal'))
 
 const Feed = lazy(() => import('./Feed'))
 const CalendarScreen = lazy(() => import('./CalendarScreen'))
@@ -29,8 +33,17 @@ export default function App() {
   // Проверка кода идёт до первой отрисовки: пока она не закончилась, ничего не показываем,
   // иначе записи мелькнут на экране запертого приложения
   const [lock, setLock] = useState<'checking' | 'locked' | 'open'>('checking')
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const lastActiveRef = useRef(0)
   const hiddenAtRef = useRef<number | null>(null)
+
+  useEffect(() => installAndroidBackHandler(), [])
+
+  useEffect(() => {
+    const open = () => setShortcutsOpen(true)
+    window.addEventListener('secondbrain:shortcuts', open)
+    return () => window.removeEventListener('secondbrain:shortcuts', open)
+  }, [])
 
   useEffect(() => {
     let alive = true
@@ -144,6 +157,13 @@ export default function App() {
           target.tagName === 'TEXTAREA' ||
           target.tagName === 'SELECT' ||
           target.isContentEditable)
+      if (e.key === '?' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (!document.querySelector('dialog[open]') || shortcutsOpen) {
+          e.preventDefault()
+          setShortcutsOpen((prev) => !prev)
+          return
+        }
+      }
       if (document.querySelector('dialog[open]')) return
       if (e.altKey && !e.ctrlKey && !e.metaKey) {
         const tabs = ['#/', '#/feed', '#/calendar', '#/review', '#/dossier', '#/settings']
@@ -168,7 +188,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [lock])
+  }, [lock, shortcutsOpen])
 
   if (lock === 'checking') return null
   if (lock === 'locked') return <LockScreen onUnlock={() => setLock('open')} />
@@ -190,6 +210,12 @@ export default function App() {
         {route.name === 'card' && <CardPage id={route.id} />}
         {import.meta.env.DEV && route.name === 'dev' && <Dev />}
       </Suspense>
+      {shortcutsOpen && (
+        <Suspense fallback={null}>
+          <ShortcutsModal onClose={() => setShortcutsOpen(false)} />
+        </Suspense>
+      )}
+      <ScrollToTop />
       <PwaUpdateBanner />
       <Toast toast={toast} onUndo={(id) => void undoRemove(id)} onClose={closeToast} />
       <BottomNav route={route} />

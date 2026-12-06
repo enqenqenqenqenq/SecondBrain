@@ -50,6 +50,42 @@
   --chip-border: #8a65c9;
 }
 
+:root[data-theme='amoled'] {
+  color-scheme: dark;
+  --text: #a1a8b5;
+  --text-h: #f8fafc;
+  --bg: #000000;
+  --surface: #0b0c10;
+  --border: #1e202a;
+  --disabled-bg: #161820;
+  --disabled-text: #64748b;
+  --toast-bg: #181a24;
+  --danger: #f07162;
+  --mark: rgb(110 155 255 / 35%);
+  --chip-bg: #1e1830;
+  --chip-border: #8a65c9;
+}
+
+:root[data-accent='violet'] {
+  --accent: #7c4dff;
+  --mark: rgb(124 77 255 / 26%);
+}
+
+:root[data-accent='emerald'] {
+  --accent: #1b9c6e;
+  --mark: rgb(27 156 110 / 26%);
+}
+
+:root[data-accent='amber'] {
+  --accent: #d97706;
+  --mark: rgb(217 119 6 / 26%);
+}
+
+:root[data-accent='rose'] {
+  --accent: #db2777;
+  --mark: rgb(219 39 119 / 26%);
+}
+
 body {
   margin: 0;
 }
@@ -153,4 +189,24 @@ summary:focus-visible {
 :root[data-privacy='on'] .overview-link {
   filter: blur(7px);
   user-select: none;
+}
+
+/* Адаптивная вёрстка для широких экранов ПК: левый сайдбар и более просторная колонка контента */
+@media (min-width: 960px) {
+  body {
+    padding-left: 220px;
+  }
+
+  .feed,
+  .dossier,
+  .settings,
+  .calendar-screen,
+  .review-screen,
+  .quick,
+  .full-entry,
+  .card,
+  .graph-screen {
+    max-width: 780px;
+    padding-bottom: 48px;
+  }
 }

@@ -2,12 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
 import { buildCardSummary, monthlyActivity } from './cardAnalytics'
 import { EMPTY_COPY, ROLE_LABELS } from './copy'
+import { download } from './download'
 import EditCardSheet from './EditCardSheet'
+import { exportContactMarkdown } from './exporters/formats'
 import { formatBirthday } from './noteFormat'
 import MergeSheet from './MergeSheet'
 import NoteList from './NoteList'
 import { isNoteDone, isTaskLike, NOTE_KIND_LABELS } from './planning'
 import { withUnit } from './plural'
+import PrintReportModal from './PrintReportModal'
 import { prefillQuickEntry } from './quickEntryPrefill'
 import { foldedFor, matches, parseQuery } from './search'
 import { deleteCard, describeEvent, mergeCards, toggleNoteDone, watchCard } from './storage'
@@ -40,6 +43,7 @@ export default function CardPage({ id }: { id: string }) {
   const cards = useCards()
   const [merging, setMerging] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('all')
   const [query, setQuery] = useState('')
   const [deleteError, setDeleteError] = useState(false)
@@ -129,6 +133,20 @@ export default function CardPage({ id }: { id: string }) {
         </button>
         <button type="button" className="card-action" onClick={() => setMerging(true)}>
           Объединить
+        </button>
+        <button
+          type="button"
+          className="card-action"
+          onClick={() => {
+            const md = exportContactMarkdown(card, feed ?? [], related ?? [], now)
+            const slug = card.name.toLowerCase().replace(/[^\p{L}\p{N}_-]+/gu, '-') || 'contact'
+            download(md, `${slug}.md`, 'text/markdown;charset=utf-8')
+          }}
+        >
+          Экспорт .md
+        </button>
+        <button type="button" className="card-action" onClick={() => setReportOpen(true)}>
+          PDF
         </button>
         <button
           type="button"
@@ -363,6 +381,10 @@ export default function CardPage({ id }: { id: string }) {
       )}
 
       {editing && <EditCardSheet card={card} onClose={() => setEditing(false)} />}
+
+      {reportOpen && (
+        <PrintReportModal initialCardId={card.id} onClose={() => setReportOpen(false)} />
+      )}
 
       {merging && cards && (
         <MergeSheet

@@ -1,0 +1,27 @@
+.scroll-top-btn {
+  position: fixed;
+  right: 16px;
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  font: inherit;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--accent-contrast);
+  cursor: pointer;
+  background: var(--accent);
+  border: none;
+  border-radius: 50%;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 24%);
+}
+
+@media (min-width: 960px) {
+  .scroll-top-btn {
+    bottom: 24px;
+    right: 24px;
+  }
+}

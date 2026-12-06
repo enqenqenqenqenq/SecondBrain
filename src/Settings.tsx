@@ -3,14 +3,32 @@ import Backup from './Backup'
 import { SCREEN_TITLES } from './copy'
 import TopBar from './TopBar'
 import { BUILD } from './buildInfo'
-import { formatBytes, readDeviceStorage, requestPersistence } from './deviceStorage'
+import { formatBytes, isQuotaWarning, readDeviceStorage, requestPersistence } from './deviceStorage'
+import ImportExportSection from './ImportExportSection'
 import LockSection from './LockSection'
 import type { DeviceStorage } from './deviceStorage'
-import { cardStats, deleteAllData, isUnreviewed, seedDemoExamples } from './storage'
+import {
+  cardStats,
+  deleteAllData,
+  diagnoseDatabase,
+  isUnreviewed,
+  repairDatabase,
+  seedDemoExamples,
+} from './storage'
+import type { DbHealthReport } from './storage'
 import { sync, useSync } from './sync'
 import SyncSection from './SyncSection'
-import { applyTheme, readTheme, saveTheme, THEME_OPTIONS } from './theme'
-import type { ThemeChoice } from './theme'
+import {
+  ACCENT_OPTIONS,
+  applyAccent,
+  applyTheme,
+  readAccent,
+  readTheme,
+  saveAccent,
+  saveTheme,
+  THEME_OPTIONS,
+} from './theme'
+import type { AccentChoice, ThemeChoice } from './theme'
 import { useCards } from './useCards'
 import { useNotes } from './useNotes'
 import './Settings.css'
@@ -25,6 +43,10 @@ export default function Settings() {
   const [denied, setDenied] = useState(false)
   const [wipeError, setWipeError] = useState(false)
   const [theme, setTheme] = useState<ThemeChoice>(readTheme)
+  const [accent, setAccent] = useState<AccentChoice>(readAccent)
+  const [health, setHealth] = useState<DbHealthReport | null>(null)
+  const [healthBusy, setHealthBusy] = useState(false)
+  const [healthMsg, setHealthMsg] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [wiping, setWiping] = useState(false)
   const [seeding, setSeeding] = useState(false)
@@ -71,6 +93,50 @@ export default function Settings() {
     saveTheme(value)
     applyTheme(value)
     setTheme(value)
+  }
+
+  function chooseAccent(value: AccentChoice) {
+    saveAccent(value)
+    applyAccent(value)
+    setAccent(value)
+  }
+
+  async function runDbCheck() {
+    if (healthBusy) return
+    setHealthBusy(true)
+    setHealthMsg('')
+    try {
+      const report = await diagnoseDatabase()
+      setHealth(report)
+      setHealthMsg(
+        report.totalIssues === 0
+          ? 'База данных целая, ошибок не найдено.'
+          : `Найдено проблем: ${report.totalIssues}. Можно исправить автоматически.`,
+      )
+    } catch {
+      setHealthMsg('Не удалось проверить базу данных.')
+    } finally {
+      setHealthBusy(false)
+    }
+  }
+
+  async function runDbRepair() {
+    if (healthBusy) return
+    setHealthBusy(true)
+    try {
+      const result = await repairDatabase()
+      const fresh = await diagnoseDatabase()
+      setHealth(fresh)
+      setHealthMsg(
+        result.totalFixed > 0
+          ? `Исправлено проблем: ${result.totalFixed}. База в порядке.`
+          : 'Исправлять ничего не потребовалось.',
+      )
+    } catch {
+      setHealthMsg('Не удалось выполнить восстановление.')
+    } finally {
+      setHealthBusy(false)
+    }
   }
 
   // Удаление необратимо, поэтому сначала спрашиваем, а синхронизацию останавливаем до очистки:
@@ -126,6 +192,23 @@ export default function Settings() {
             </button>
           ))}
         </div>
+        <div className="accent-row" role="group" aria-label="Акцентный цвет">
+          <span className="accent-label">Акцентный цвет</span>
+          <div className="accent-swatches">
+            {ACCENT_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                className="accent-swatch"
+                aria-label={opt.label}
+                aria-pressed={accent === opt.value}
+                style={{ backgroundColor: opt.color }}
+                title={opt.label}
+                onClick={() => chooseAccent(opt.value)}
+              />
+            ))}
+          </div>
+        </div>
         <p className="hint">
           Выбор запоминается на этом устройстве. «Как в системе» следует за настройкой телефона или
           компьютера.
@@ -174,7 +257,12 @@ export default function Settings() {
           {device !== null && device.usage !== null && (
             <div>
               <dt>Занято места</dt>
-              <dd>{formatBytes(device.usage)}</dd>
+              <dd>
+                {formatBytes(device.usage)}
+                {device.quota !== null && device.usagePercent !== null
+                  ? ` из ${formatBytes(device.quota)} (${device.usagePercent}%)`
+                  : ''}
+              </dd>
             </div>
           )}
           {device !== null && device.persisted !== null && (
@@ -184,6 +272,37 @@ export default function Settings() {
             </div>
           )}
         </dl>
+        {device && isQuotaWarning(device.usage, device.quota) && (
+          <p className="quota-warning" role="alert">
+            Хранилище браузера заполнено более чем на 80% ({device.usagePercent}%). Сделайте
+            резервную копию или включите синхронизацию, чтобы данные не потерялись.
+          </p>
+        )}
+        <div className="settings-buttons" style={{ marginTop: 10 }}>
+          <button
+            type="button"
+            className="settings-button secondary"
+            disabled={healthBusy}
+            onClick={() => void runDbCheck()}
+          >
+            {healthBusy ? 'Проверяю…' : 'Проверить целостность БД'}
+          </button>
+          {health && health.totalIssues > 0 && (
+            <button
+              type="button"
+              className="settings-button"
+              disabled={healthBusy}
+              onClick={() => void runDbRepair()}
+            >
+              Исправить ({health.totalIssues})
+            </button>
+          )}
+        </div>
+        {healthMsg && (
+          <p className="hint" role="status">
+            {healthMsg}
+          </p>
+        )}
         {device?.persisted === false && (
           <button
             type="button"
@@ -221,6 +340,8 @@ export default function Settings() {
       <SyncSection />
 
       <Backup />
+
+      <ImportExportSection />
 
       <section aria-labelledby="settings-danger">
         <h2 id="settings-danger">Удаление данных</h2>
@@ -283,6 +404,15 @@ export default function Settings() {
             </dd>
           </div>
         </dl>
+        <div className="settings-buttons" style={{ marginTop: 10 }}>
+          <button
+            type="button"
+            className="settings-button secondary"
+            onClick={() => window.dispatchEvent(new CustomEvent('secondbrain:shortcuts'))}
+          >
+            Горячие клавиши (?)
+          </button>
+        </div>
       </section>
     </main>
   )

@@ -18,7 +18,18 @@ export function formatBytes(bytes: number): string {
 
 export interface DeviceStorage {
   usage: number | null // сколько занято, байты
+  quota: number | null // общая доступная квота браузера, байты
+  usagePercent: number | null // процент заполнения квоты (0..100)
   persisted: boolean | null // защищены ли данные от очистки, пусто если браузер не умеет
+}
+
+export function isQuotaWarning(
+  usage: number | null,
+  quota: number | null,
+  threshold = 0.8,
+): boolean {
+  if (usage === null || quota === null || quota <= 0) return false
+  return usage / quota >= threshold
 }
 
 export async function readDeviceStorage(): Promise<DeviceStorage> {
@@ -27,7 +38,13 @@ export async function readDeviceStorage(): Promise<DeviceStorage> {
     storage?.estimate?.().catch(() => undefined),
     storage?.persisted?.().catch(() => undefined),
   ])
-  return { usage: estimate?.usage ?? null, persisted: persisted ?? null }
+  const usage = estimate?.usage ?? null
+  const quota = estimate?.quota ?? null
+  const usagePercent =
+    usage !== null && quota !== null && quota > 0
+      ? Math.min(100, Math.round((usage / quota) * 100))
+      : null
+  return { usage, quota, usagePercent, persisted: persisted ?? null }
 }
 
 // Просит браузер не стирать данные сайта самому. Ответ браузера может быть отказом.

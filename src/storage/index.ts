@@ -47,6 +47,8 @@ export {
   watchCardStats,
 } from './links'
 export type { CardOfNote, CardFeedEntry, CardStats, RelatedCard } from './links'
+export { diagnoseDatabase, repairDatabase } from './dbHealth'
+export type { DbHealthReport, DbRepairResult } from './dbHealth'
 export {
   listConflictCopies,
   watchConflictCopies,

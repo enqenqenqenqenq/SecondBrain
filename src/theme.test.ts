@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { parseTheme, resolveTheme } from './theme'
+import { parseAccent, parseTheme, resolveTheme } from './theme'
 
 describe('выбор оформления', () => {
-  it('понимает три варианта', () => {
+  it('понимает светлую, тёмную, AMOLED и системную тему', () => {
     expect(parseTheme('light')).toBe('light')
     expect(parseTheme('dark')).toBe('dark')
+    expect(parseTheme('amoled')).toBe('amoled')
     expect(parseTheme('system')).toBe('system')
+  })
+
+  it('распознаёт акцентный цвет и подставляет синий по умолчанию', () => {
+    expect(parseAccent('violet')).toBe('violet')
+    expect(parseAccent('emerald')).toBe('emerald')
+    expect(parseAccent('unknown')).toBe('blue')
   })
 
   it('неизвестное значение считает выбором «как в системе»', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatBytes } from './deviceStorage'
+import { formatBytes, isQuotaWarning } from './deviceStorage'
 
 describe('размер данных', () => {
   it('байты показываются целыми', () => {
@@ -31,5 +31,15 @@ describe('размер данных', () => {
     expect(formatBytes(-1)).toBe('—')
     expect(formatBytes(NaN)).toBe('—')
     expect(formatBytes(Infinity)).toBe('—')
+  })
+})
+
+describe('предупреждение квоты хранилища', () => {
+  it('срабатывает при заполнении 80% и выше', () => {
+    expect(isQuotaWarning(800, 1000)).toBe(true)
+    expect(isQuotaWarning(950, 1000)).toBe(true)
+    expect(isQuotaWarning(799, 1000)).toBe(false)
+    expect(isQuotaWarning(null, 1000)).toBe(false)
+    expect(isQuotaWarning(500, 0)).toBe(false)
   })
 })

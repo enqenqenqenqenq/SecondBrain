@@ -1,0 +1,104 @@
+.print-dialog {
+  max-width: 680px;
+  max-height: 88vh;
+  overflow: auto;
+}
+
+.print-filters {
+  margin-bottom: 12px;
+}
+
+.print-sheet-body {
+  max-height: 46vh;
+  overflow: auto;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.print-doc-title {
+  margin: 0 0 4px;
+  font-size: 16px;
+  color: var(--text-h);
+}
+
+.print-doc-meta {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.print-items {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.print-item {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.print-item:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+.print-item-meta {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.print-item-title {
+  margin-top: 2px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.print-item-text {
+  margin-top: 2px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  color: var(--text-h);
+}
+
+@media print {
+  body {
+    padding-left: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .nav,
+  .scroll-top-btn,
+  .print-controls,
+  main {
+    display: none !important;
+  }
+
+  .print-dialog {
+    position: static !important;
+    max-width: none !important;
+    max-height: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    background: #ffffff !important;
+  }
+
+  .print-sheet-body {
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    border: none !important;
+    background: #ffffff !important;
+  }
+}
