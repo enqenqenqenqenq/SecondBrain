@@ -3,6 +3,7 @@ import { useWindowVirtualizer } from '@tanstack/react-virtual'
 import { ROLE_LABELS_LOWER } from './copy'
 import { dateGroupLabel, isApproximate } from './noteFormat'
 import { isFutureNote, isNoteDone, isOverdueTask, isTaskLike, NOTE_KIND_LABELS } from './planning'
+import { REPEAT_LABELS } from './reminders'
 import { findRanges, makeSnippet, splitByRanges } from './search'
 import { describeEvent, isUnreviewed, toggleNoteDone } from './storage'
 import type { CardOfNote, LinkRole, Note } from './storage'
@@ -160,6 +161,11 @@ export default function NoteList({
               {checklist.length > 0 && (
                 <span className="check-pill">
                   ☑ {checkDone}/{checklist.length}
+                </span>
+              )}
+              {note.repeat && (
+                <span className="check-pill" title={`Повтор: ${REPEAT_LABELS[note.repeat]}`}>
+                  ↻ {REPEAT_LABELS[note.repeat]}
                 </span>
               )}
               {note.conflictOf && <span className="role">копия при конфликте</span>}

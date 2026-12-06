@@ -11,6 +11,7 @@ import { isLockOn, sessionUnlocked } from './lock'
 import LockScreen from './LockScreen'
 import NoteCard from './NoteCard'
 import QuickEntry from './QuickEntry'
+import ReminderBanner from './ReminderBanner'
 import ReviewScreen from './ReviewScreen'
 import Settings from './Settings'
 import Toast from './Toast'
@@ -100,6 +101,7 @@ export default function App() {
 
   return (
     <>
+      <ReminderBanner />
       {route.name === 'feed' && <Feed />}
       {route.name === 'calendar' && <CalendarScreen initialDate={route.date} />}
       {route.name === 'note' && <NoteCard id={route.id} onDelete={(id) => void remove(id)} />}

@@ -1,4 +1,4 @@
-import type { EventTime } from './types'
+import type { EventTime, RepeatRule } from './types'
 
 export type Season = 'winter' | 'spring' | 'summer' | 'autumn'
 
@@ -182,4 +182,47 @@ export function isValidEvent(event: EventTime): boolean {
   } catch {
     return false
   }
+}
+
+function addRepeatStep(
+  y: number,
+  m: number,
+  d: number,
+  rule: RepeatRule,
+): [number, number, number] {
+  if (rule === 'daily') {
+    const dt = new Date(y, m - 1, d + 1)
+    return [dt.getFullYear(), dt.getMonth() + 1, dt.getDate()]
+  }
+  if (rule === 'weekly') {
+    const dt = new Date(y, m - 1, d + 7)
+    return [dt.getFullYear(), dt.getMonth() + 1, dt.getDate()]
+  }
+  if (rule === 'monthly') {
+    const nextMonth = m + 1 > 12 ? 1 : m + 1
+    const nextYear = m + 1 > 12 ? y + 1 : y
+    return [nextYear, nextMonth, Math.min(d, daysInMonth(nextYear, nextMonth))]
+  }
+  const nextYear = y + 1
+  return [nextYear, m, Math.min(d, daysInMonth(nextYear, m))]
+}
+
+// Следующая дата события для повторяющегося распорядка (день, неделя, месяц, год)
+export function advanceRepeatEvent(event: EventTime, rule: RepeatRule): EventTime {
+  const from = parse(event.from)
+  const to = parse(event.to)
+  if (!from || !to) return event
+  const [fy, fm, fd] = addRepeatStep(from[0], from[1], from[2], rule)
+  if (event.precision === 'minute') {
+    return minuteEvent(fy, fm, fd, from[3], from[4])
+  }
+  if (event.precision === 'span') {
+    const [ty, tm, td] = addRepeatStep(to[0], to[1], to[2], rule)
+    return spanEvent(fy, fm, fd, from[3], from[4], ty, tm, td, to[3], to[4])
+  }
+  if (event.precision === 'month') {
+    const dt = addRepeatStep(from[0], from[1], 1, rule)
+    return monthEvent(dt[0], dt[1])
+  }
+  return dayEvent(fy, fm, fd)
 }

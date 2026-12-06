@@ -79,6 +79,7 @@ export {
   rangeEvent,
   spanEvent,
   daySpanEvent,
+  advanceRepeatEvent,
   isValidEvent,
 } from './fuzzyTime'
 export type { Season } from './fuzzyTime'
@@ -86,6 +87,7 @@ export { seedNotes, removeSeededNotes, generateNotes, seedDemoExamples, SEED_TAG
 export type {
   Note,
   NoteKind,
+  RepeatRule,
   NotePatch,
   ChecklistItem,
   EventTime,

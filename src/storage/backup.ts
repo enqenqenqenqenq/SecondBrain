@@ -4,7 +4,7 @@ import { isValidBirthday } from './cards'
 import { isValidEvent } from './fuzzyTime'
 import { idFromKey } from './ids'
 import { MONTHS_OF, describeEvent, eventAt } from './time'
-import type { Card, ChecklistItem, Fact, Link, Note, NoteKind } from './types'
+import type { Card, ChecklistItem, Fact, Link, Note, NoteKind, RepeatRule } from './types'
 
 // Копия данных: обычный файл JSON, который открывается любым редактором, и текстовый вариант для чтения.
 // Файл не зашифрован, это сделано намеренно: копия нужна, чтобы данные нельзя было потерять вместе с приложением.
@@ -174,6 +174,7 @@ function common(o: Raw, allowDeleted = false) {
 }
 
 const VALID_KINDS = new Set<NoteKind>(['note', 'event', 'task', 'agreement'])
+const VALID_REPEATS = new Set<RepeatRule>(['daily', 'weekly', 'monthly', 'yearly'])
 
 function toChecklist(v: unknown): ChecklistItem[] | null {
   if (!Array.isArray(v) || v.length > 500) return null
@@ -198,6 +199,16 @@ function toNote(o: Raw, allowDeleted = false): Note | null {
   if (o.title !== undefined && (!isStr(o.title) || o.title.length > 400)) return null
   if (o.kind !== undefined && !VALID_KINDS.has(o.kind as NoteKind)) return null
   if (o.doneAt !== undefined && o.doneAt !== null && !isNum(o.doneAt)) return null
+  if (o.repeat !== undefined && o.repeat !== null && !VALID_REPEATS.has(o.repeat as RepeatRule)) {
+    return null
+  }
+  if (
+    o.remindMinutes !== undefined &&
+    o.remindMinutes !== null &&
+    (!isNum(o.remindMinutes) || o.remindMinutes > 43_200)
+  ) {
+    return null
+  }
   let checklist: ChecklistItem[] | undefined
   if (o.checklist !== undefined) {
     const parsed = toChecklist(o.checklist)
@@ -211,6 +222,8 @@ function toNote(o: Raw, allowDeleted = false): Note | null {
     ...(typeof o.title === 'string' && o.title.trim() !== '' && { title: o.title }),
     ...(o.kind !== undefined && o.kind !== 'note' && { kind: o.kind as NoteKind }),
     ...(o.doneAt !== undefined && { doneAt: o.doneAt as number | null }),
+    ...(o.repeat !== undefined && { repeat: o.repeat as RepeatRule | null }),
+    ...(o.remindMinutes !== undefined && { remindMinutes: o.remindMinutes as number | null }),
     ...(checklist && { checklist }),
     event: { precision: e.precision, from: e.from, to: e.to },
     timeIsAuto: o.timeIsAuto,

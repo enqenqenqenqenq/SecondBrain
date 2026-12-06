@@ -42,6 +42,8 @@ export function sameContent(a: Syncable, b: Syncable): boolean {
     if (typeof copy.doneAt === 'number') copy.doneAt = true
     if (copy.kind === 'note') delete copy.kind
     if (copy.title === '') delete copy.title
+    if (copy.repeat === null) delete copy.repeat
+    if (copy.remindMinutes === null) delete copy.remindMinutes
     if (Array.isArray(copy.checklist) && copy.checklist.length === 0) delete copy.checklist
     return JSON.stringify(sortKeys(copy))
   }
@@ -83,6 +85,8 @@ export async function conflictCopy(loser: Note): Promise<Note> {
       kind: loser.kind,
       doneAt: loser.doneAt,
       checklist: loser.checklist,
+      repeat: loser.repeat,
+      remindMinutes: loser.remindMinutes,
       event: loser.event,
       timeIsAuto: loser.timeIsAuto,
       tagIds: loser.tagIds,
@@ -95,6 +99,8 @@ export async function conflictCopy(loser: Note): Promise<Note> {
     ...(loser.kind ? { kind: loser.kind } : {}),
     ...(loser.doneAt !== undefined ? { doneAt: loser.doneAt } : {}),
     ...(loser.checklist && loser.checklist.length > 0 ? { checklist: loser.checklist } : {}),
+    ...(loser.repeat ? { repeat: loser.repeat } : {}),
+    ...(loser.remindMinutes !== undefined ? { remindMinutes: loser.remindMinutes } : {}),
     event: loser.event,
     timeIsAuto: loser.timeIsAuto,
     reviewedAt: null,

@@ -4,6 +4,8 @@ export type Precision = 'minute' | 'day' | 'month' | 'season' | 'year' | 'range'
 
 export type NoteKind = 'note' | 'event' | 'task' | 'agreement'
 
+export type RepeatRule = 'daily' | 'weekly' | 'monthly' | 'yearly'
+
 export interface ChecklistItem {
   id: string
   text: string
@@ -24,6 +26,8 @@ export interface Note {
   kind?: NoteKind
   doneAt?: number | null
   checklist?: ChecklistItem[]
+  repeat?: RepeatRule | null
+  remindMinutes?: number | null
   event: EventTime
   timeIsAuto: boolean
   reviewedAt: number | null
@@ -43,6 +47,8 @@ export interface NotePatch {
   kind?: NoteKind
   doneAt?: number | null
   checklist?: ChecklistItem[]
+  repeat?: RepeatRule | null
+  remindMinutes?: number | null
   event?: EventTime
   tagIds?: string[]
   reviewedAt?: number | null

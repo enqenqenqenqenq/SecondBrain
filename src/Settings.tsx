@@ -29,6 +29,9 @@ export default function Settings() {
   const [wiping, setWiping] = useState(false)
   const [seeding, setSeeding] = useState(false)
   const [seedInfo, setSeedInfo] = useState('')
+  const [notifState, setNotifState] = useState<string>(() =>
+    typeof Notification === 'undefined' ? 'unsupported' : Notification.permission,
+  )
   const synced = useSync().status.kind !== 'off'
 
   const peopleCount = useMemo(
@@ -127,6 +130,22 @@ export default function Settings() {
           Выбор запоминается на этом устройстве. «Как в системе» следует за настройкой телефона или
           компьютера.
         </p>
+        {notifState !== 'unsupported' && (
+          <button
+            type="button"
+            className="settings-button secondary"
+            disabled={notifState === 'granted'}
+            onClick={() => {
+              void Notification.requestPermission().then((perm) => setNotifState(perm))
+            }}
+          >
+            {notifState === 'granted'
+              ? 'Уведомления о напоминаниях включены'
+              : notifState === 'denied'
+                ? 'Уведомления запрещены в настройках браузера'
+                : 'Включить уведомления о напоминаниях'}
+          </button>
+        )}
       </section>
 
       <section aria-labelledby="settings-data">

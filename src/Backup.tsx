@@ -1,9 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
-import { download } from './download'
 import { addedTotal, backupFileName, describeAdded, previewLines } from './backupText'
+import { dismissBackupReminder, markBackupDone, shouldRemindBackup } from './backupReminder'
+import { isSbrainPackage, openSbrainPackage, sealSbrainPackage } from './crypto/sbrainPackage'
+import { passwordStrength } from './crypto/vault'
+import { download } from './download'
 import { exportData, exportText, importData, parseExport, serializeExport } from './storage'
 import type { ImportReport, ParsedExport } from './storage'
+import { useSync } from './sync'
+import { describeError, STRENGTH } from './sync/messages'
+import { useNotes } from './useNotes'
 
 // Файл больше этого размера не читаем: настоящая копия на двадцать тысяч записей около десяти мегабайт
 const MAX_FILE_BYTES = 100 * 1024 * 1024
@@ -13,17 +19,43 @@ interface Pending {
   data: ParsedExport
   report: ImportReport
 }
+type PassDialog = { mode: 'export' } | { mode: 'import'; raw: string } | null
 
 export default function Backup() {
   const [message, setMessage] = useState<Message>(null)
   const [pending, setPending] = useState<Pending | null>(null)
+  const [passDialog, setPassDialog] = useState<PassDialog>(null)
+  const [pass, setPass] = useState('')
+  const [passRepeat, setPassRepeat] = useState('')
+  const [passError, setPassError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [reminderDismissed, setReminderDismissed] = useState(false)
+  const { notes } = useNotes()
+  const synced = useSync().status.kind !== 'off'
+  const showReminder =
+    !reminderDismissed && shouldRemindBackup({ synced, notesCount: notes?.length ?? 0 })
+
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const passRef = useRef<HTMLDialogElement>(null)
   const pickerRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (pending && !dialogRef.current?.open) dialogRef.current?.showModal()
   }, [pending])
+
+  useEffect(() => {
+    const el = passRef.current
+    if (!el) return
+    if (passDialog && !el.open) el.showModal()
+    if (!passDialog && el.open) el.close()
+  }, [passDialog])
+
+  function openExportSbrain() {
+    setPass('')
+    setPassRepeat('')
+    setPassError('')
+    setPassDialog({ mode: 'export' })
+  }
 
   async function save(kind: 'json' | 'txt') {
     setBusy(true)
@@ -40,9 +72,66 @@ export default function Backup() {
       } else {
         download(exportText(file), backupFileName(now, 'txt'), 'text/plain;charset=utf-8')
       }
+      markBackupDone(now.getTime())
       setMessage({ kind: 'ok', text: 'Файл сохранён' })
     } catch {
       setMessage({ kind: 'error', text: 'Не удалось сохранить файл' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function finishPassDialog() {
+    if (!passDialog || busy) return
+    setPassError('')
+    if (passDialog.mode === 'export') {
+      if (passwordStrength(pass) === 'short') {
+        setPassError(STRENGTH.short)
+        return
+      }
+      if (pass !== passRepeat) {
+        setPassError('Пароли не совпадают')
+        return
+      }
+      setBusy(true)
+      try {
+        const now = new Date()
+        const file = await exportData(now)
+        if (file.notes.length === 0 && file.cards.length === 0) {
+          setPassDialog(null)
+          setMessage({ kind: 'ok', text: 'Пока нечего сохранять' })
+          return
+        }
+        const packed = await sealSbrainPackage(file, pass)
+        const baseName = backupFileName(now, 'json').replace(/\.json$/, '.sbrain')
+        download(packed, baseName, 'application/octet-stream')
+        markBackupDone(now.getTime())
+        setPassDialog(null)
+        setMessage({ kind: 'ok', text: 'Зашифрованный файл .sbrain сохранён' })
+      } catch (e) {
+        setPassError(describeError(e))
+      } finally {
+        setBusy(false)
+      }
+      return
+    }
+
+    setBusy(true)
+    try {
+      const parsed = await openSbrainPackage(passDialog.raw, pass)
+      if (!parsed.ok) {
+        setPassError(parsed.error)
+        return
+      }
+      const report = await importData(parsed.data, { commit: false })
+      setPassDialog(null)
+      if (addedTotal(report) === 0) {
+        setMessage({ kind: 'ok', text: 'В файле нет ничего нового' })
+        return
+      }
+      setPending({ data: parsed.data, report })
+    } catch (e) {
+      setPassError(describeError(e))
     } finally {
       setBusy(false)
     }
@@ -59,7 +148,15 @@ export default function Backup() {
     }
     setBusy(true)
     try {
-      const parsed = parseExport(await file.text())
+      const raw = await file.text()
+      if (isSbrainPackage(raw)) {
+        setPass('')
+        setPassRepeat('')
+        setPassError('')
+        setPassDialog({ mode: 'import', raw })
+        return
+      }
+      const parsed = parseExport(raw)
       if (!parsed.ok) {
         setMessage({ kind: 'error', text: parsed.error })
         return
@@ -100,14 +197,42 @@ export default function Backup() {
   return (
     <section aria-labelledby="settings-backup">
       <h2 id="settings-backup">Копия данных</h2>
+
+      {showReminder && (
+        <div className="backup-reminder" role="status">
+          <p className="hint">
+            Облако не подключено — советуем сохранить резервную копию (удобнее в зашифрованном{' '}
+            <code>.sbrain</code>).
+          </p>
+          <button
+            type="button"
+            className="link-button"
+            onClick={() => {
+              dismissBackupReminder()
+              setReminderDismissed(true)
+            }}
+          >
+            Напомнить позже
+          </button>
+        </div>
+      )}
+
       <div className="settings-buttons">
         <button
           type="button"
           className="settings-button"
           disabled={busy}
+          onClick={openExportSbrain}
+        >
+          Сохранить зашифрованный (.sbrain)
+        </button>
+        <button
+          type="button"
+          className="settings-button secondary"
+          disabled={busy}
           onClick={() => void save('json')}
         >
-          Сохранить копию
+          Сохранить копию (JSON)
         </button>
         <button
           type="button"
@@ -123,23 +248,89 @@ export default function Backup() {
           disabled={busy}
           onClick={() => pickerRef.current?.click()}
         >
-          Загрузить из файла
+          Загрузить из файла (.sbrain / .json)
         </button>
       </div>
       <input
         ref={pickerRef}
         type="file"
-        accept=".json,application/json"
+        accept=".json,.sbrain,application/json"
         hidden
         aria-label="Файл копии данных"
         onChange={(e) => void onPick(e)}
       />
-      <p className="hint">Файл не зашифрован. Храните его так, чтобы его не увидели чужие.</p>
+      <p className="hint">
+        Пакет <code>.sbrain</code> шифруется паролем и безопасен для пересылки. Обычный JSON и текст
+        не зашифрованы.
+      </p>
       <div role="status" aria-live="polite">
         {message && (
           <p className={message.kind === 'error' ? 'settings-error' : 'hint'}>{message.text}</p>
         )}
       </div>
+
+      <dialog
+        ref={passRef}
+        className="confirm sync-dialog"
+        aria-labelledby="sbrain-pass-title"
+        onCancel={(e) => {
+          e.preventDefault()
+          if (!busy) setPassDialog(null)
+        }}
+      >
+        {passDialog && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              void finishPassDialog()
+            }}
+          >
+            <h2 id="sbrain-pass-title">
+              {passDialog.mode === 'export'
+                ? 'Зашифровать пакет .sbrain'
+                : 'Пароль от файла .sbrain'}
+            </h2>
+            <div className="sync-body">
+              <p>
+                {passDialog.mode === 'export'
+                  ? 'Задайте пароль для защиты файла перед отправкой или сохранением.'
+                  : 'Введите пароль, которым был зашифрован пакет.'}
+              </p>
+              <input
+                type="password"
+                className="sync-input"
+                placeholder="Пароль"
+                aria-label="Пароль"
+                value={pass}
+                onChange={(e) => setPass(e.target.value)}
+                autoFocus
+              />
+              {passDialog.mode === 'export' && (
+                <>
+                  <input
+                    type="password"
+                    className="sync-input"
+                    placeholder="Повторите пароль"
+                    aria-label="Повторите пароль"
+                    value={passRepeat}
+                    onChange={(e) => setPassRepeat(e.target.value)}
+                  />
+                  {pass && <p className="sync-strength">{STRENGTH[passwordStrength(pass)]}</p>}
+                </>
+              )}
+              {passError && <p className="settings-error">{passError}</p>}
+            </div>
+            <div className="confirm-actions">
+              <button type="button" onClick={() => setPassDialog(null)} disabled={busy}>
+                Отмена
+              </button>
+              <button type="submit" className="accent-text" disabled={busy || !pass}>
+                {passDialog.mode === 'export' ? 'Сохранить' : 'Открыть'}
+              </button>
+            </div>
+          </form>
+        )}
+      </dialog>
 
       <dialog ref={dialogRef} className="confirm" aria-labelledby="import-title" onCancel={cancel}>
         <h2 id="import-title">Загрузить данные из файла?</h2>

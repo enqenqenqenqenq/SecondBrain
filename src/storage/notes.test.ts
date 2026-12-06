@@ -13,6 +13,8 @@ import {
   isUnreviewed,
   markReviewed,
   unmarkReviewed,
+  toggleNoteDone,
+  dayEvent,
 } from './index'
 import type { EventTime } from './types'
 
@@ -377,5 +379,28 @@ describe('отметка «дополнено»', () => {
     await unmarkReviewed(a.id)
     await vi.waitFor(() => expect(seen.at(-1)).toBeNull())
     stop()
+  })
+})
+
+describe('выполнение и повтор задач', () => {
+  it('при выполнении повторяющейся задачи автоматически создаётся следующая открытая копия', async () => {
+    const first = await createNote('Зарядка', dayEvent(2026, 12, 6), {
+      kind: 'task',
+      repeat: 'daily',
+      remindMinutes: 15,
+      checklist: [{ id: 'c1', text: 'Разминка', done: true }],
+    })
+    const done = await toggleNoteDone(first.id)
+    expect(done?.doneAt).toEqual(expect.any(Number))
+
+    const all = await listNotes()
+    expect(all).toHaveLength(2)
+    const nextCopy = all.find((n) => n.id !== first.id)!
+    expect(nextCopy.text).toBe('Зарядка')
+    expect(nextCopy.doneAt).toBeUndefined()
+    expect(nextCopy.event).toEqual(dayEvent(2026, 12, 7))
+    expect(nextCopy.repeat).toBe('daily')
+    expect(nextCopy.remindMinutes).toBe(15)
+    expect(nextCopy.checklist?.[0].done).toBe(false)
   })
 })

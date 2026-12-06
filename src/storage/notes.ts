@@ -1,9 +1,9 @@
 import { liveQuery } from 'dexie'
 import { bumpClock } from './clock'
 import { db, getDeviceId } from './db'
-import { isValidEvent } from './fuzzyTime'
+import { advanceRepeatEvent, isValidEvent } from './fuzzyTime'
 import { eventAt } from './time'
-import type { ChecklistItem, ListOptions, Note, NoteKind, NotePatch } from './types'
+import type { ChecklistItem, ListOptions, Note, NoteKind, NotePatch, RepeatRule } from './types'
 
 function cleanText(text: string): string {
   const value = text.trim()
@@ -16,6 +16,8 @@ export interface CreateNoteOptions {
   kind?: NoteKind
   doneAt?: number | null
   checklist?: ChecklistItem[]
+  repeat?: RepeatRule | null
+  remindMinutes?: number | null
   markReviewed?: boolean
 }
 
@@ -39,6 +41,10 @@ export async function createNote(
     ...(options?.doneAt !== undefined && options.doneAt !== null ? { doneAt: options.doneAt } : {}),
     ...(checklist && checklist.length > 0
       ? { checklist: checklist.map((i) => ({ ...i, text: i.text.trim() })) }
+      : {}),
+    ...(options?.repeat ? { repeat: options.repeat } : {}),
+    ...(options?.remindMinutes !== undefined && options.remindMinutes !== null
+      ? { remindMinutes: options.remindMinutes }
       : {}),
     event: event ?? eventAt(new Date(now)),
     timeIsAuto: event === undefined,
@@ -115,6 +121,8 @@ export async function updateNote(id: string, patch: NotePatch): Promise<Note | u
     ...(trimmedTitle !== undefined && { title: trimmedTitle || undefined }),
     ...(patch.kind !== undefined && { kind: patch.kind === 'note' ? undefined : patch.kind }),
     ...(patch.doneAt !== undefined && { doneAt: patch.doneAt }),
+    ...(patch.repeat !== undefined && { repeat: patch.repeat }),
+    ...(patch.remindMinutes !== undefined && { remindMinutes: patch.remindMinutes }),
     ...(patch.checklist !== undefined && {
       checklist: patch.checklist
         .filter((item) => item.text.trim() !== '')
@@ -127,13 +135,51 @@ export async function updateNote(id: string, patch: NotePatch): Promise<Note | u
   }))
 }
 
-// Переключить статус выполнения задачи или договорённости в один тап
+// Переключить статус выполнения задачи или договорённости в один тап (и создать повтор, если задан)
 export async function toggleNoteDone(id: string): Promise<Note | undefined> {
-  const note = await touch(id, (n) => {
-    if (n.deletedAt !== null) return null
-    return { doneAt: typeof n.doneAt === 'number' ? null : Date.now() }
+  const deviceId = await getDeviceId()
+  return db.transaction('rw', db.notes, async () => {
+    const current = await db.notes.get(id)
+    if (!current || current.deletedAt !== null) return undefined
+    const markingDone = typeof current.doneAt !== 'number'
+    const now = Date.now()
+    const next: Note = {
+      ...current,
+      doneAt: markingDone ? now : null,
+      updatedAt: now,
+      rev: current.rev + 1,
+      clock: bumpClock(current.clock, deviceId),
+      deviceId,
+    }
+    await db.notes.put(next)
+    if (markingDone && current.repeat) {
+      const nextEvent = advanceRepeatEvent(current.event, current.repeat)
+      const resetChecklist = current.checklist?.map((c) => ({ ...c, done: false }))
+      const recurring: Note = {
+        id: crypto.randomUUID(),
+        text: current.text,
+        ...(current.title ? { title: current.title } : {}),
+        ...(current.kind ? { kind: current.kind } : {}),
+        ...(resetChecklist && resetChecklist.length > 0 ? { checklist: resetChecklist } : {}),
+        repeat: current.repeat,
+        ...(current.remindMinutes !== undefined && current.remindMinutes !== null
+          ? { remindMinutes: current.remindMinutes }
+          : {}),
+        event: nextEvent,
+        timeIsAuto: false,
+        reviewedAt: current.reviewedAt !== null ? now : null,
+        tagIds: current.tagIds,
+        createdAt: now,
+        updatedAt: now,
+        rev: 1,
+        clock: bumpClock(undefined, deviceId),
+        deviceId,
+        deletedAt: null,
+      }
+      await db.notes.add(recurring)
+    }
+    return next
   })
-  return note && note.deletedAt === null ? note : undefined
 }
 
 // Переключить отдельный пункт чек-листа внутри записи

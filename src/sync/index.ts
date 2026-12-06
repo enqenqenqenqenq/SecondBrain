@@ -10,6 +10,11 @@ import { getConfiguredAndroidClientId, nativeAuth } from './googleNative'
 import type { TokenStore } from './googleNative'
 import { capacitorBridge } from './nativeBridge'
 import { dexieLocalStore, forgetSyncState } from './localStore'
+import { recordSyncHistory } from './deviceName'
+import { folderStore, getSelectedFolderHandle } from './folderStore'
+import { AuthError } from './google'
+import { getSyncProvider, noopAuth, SYNC_PROVIDER_LABELS } from './transport'
+import { loadWebDavConfig, webdavStore } from './webdav'
 
 // Настройки синхронизации и запомненный ключ лежат в таблице настроек этого устройства.
 // Ни то, ни другое в копию данных и на Диск не попадает.
@@ -71,6 +76,45 @@ function developmentRemote() {
 function connect() {
   const fake = developmentRemote()
   if (fake) return fake
+
+  const provider = getSyncProvider()
+  if (provider === 'webdav') {
+    const cfg = loadWebDavConfig()
+    return {
+      auth: noopAuth(),
+      remote: webdavStore(cfg),
+    }
+  }
+  if (provider === 'folder') {
+    const handle = getSelectedFolderHandle()
+    if (!handle) {
+      return {
+        auth: {
+          token: async () => {
+            throw new AuthError('other', 'Выберите папку на компьютере для синхронизации')
+          },
+          hasToken: () => false,
+          refresh: async () => {
+            throw new AuthError('other', 'Выберите папку на компьютере заново')
+          },
+          signOut: async () => {},
+        },
+        remote: {
+          list: async () => {
+            throw new AuthError('other', 'Выберите папку для синхронизации')
+          },
+          read: async () => '',
+          create: async () => ({ id: '', name: '' }),
+          delete: async () => {},
+        },
+      }
+    }
+    return {
+      auth: noopAuth(),
+      remote: folderStore(handle),
+    }
+  }
+
   // В установленном приложении Android вход идёт через системный браузер, в браузере через окно Google
   const auth = isNativeApp()
     ? nativeAuth({
@@ -129,6 +173,26 @@ export function startSync() {
     if (document.visibilityState === 'visible') void sync.syncNow()
   })
   window.addEventListener('online', () => void sync.syncNow())
+  let prevKind = sync.getState().status.kind
+  sync.subscribe(() => {
+    const st = sync.getState().status
+    if (st.kind !== prevKind) {
+      if (prevKind === 'syncing' && st.kind === 'idle') {
+        recordSyncHistory({
+          provider: SYNC_PROVIDER_LABELS[getSyncProvider()],
+          ok: true,
+          note: 'Синхронизация завершена',
+        })
+      } else if (prevKind === 'syncing' && st.kind === 'error') {
+        recordSyncHistory({
+          provider: SYNC_PROVIDER_LABELS[getSyncProvider()],
+          ok: false,
+          note: st.message || 'Ошибка синхронизации',
+        })
+      }
+      prevKind = st.kind
+    }
+  })
   void sync.start()
 }
 

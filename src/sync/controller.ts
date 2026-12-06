@@ -328,6 +328,7 @@ export function createController(deps: ControllerDeps): Controller {
     },
 
     async beginConnect() {
+      connection = null
       const { remote, auth } = link()
       await auth.token(true)
       const found = await readMeta(await remote.list())

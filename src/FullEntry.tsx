@@ -7,8 +7,9 @@ import type { Picked } from './mentions'
 import MentionTextarea from './MentionTextarea'
 import { isApproximate } from './noteFormat'
 import { NOTE_KIND_LABELS } from './planning'
+import { REMIND_OPTIONS, REPEAT_LABELS } from './reminders'
 import { completeNote, createNote, dayEvent, describeEvent, eventAt } from './storage'
-import type { ChecklistItem, EventTime, LinkRole, NoteKind } from './storage'
+import type { ChecklistItem, EventTime, LinkRole, NoteKind, RepeatRule } from './storage'
 import { parseTimeFromText } from './timeFromText'
 import TimeSheet from './TimeSheet'
 import TopBar from './TopBar'
@@ -33,6 +34,8 @@ export default function FullEntry() {
   const [pickerOpen, setPickerOpen] = useState(false)
   const [checklist, setChecklist] = useState<ChecklistItem[]>([])
   const [newCheckText, setNewCheckText] = useState('')
+  const [repeat, setRepeat] = useState<RepeatRule | null>(null)
+  const [remindMinutes, setRemindMinutes] = useState<number | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(false)
 
@@ -101,6 +104,8 @@ export default function FullEntry() {
         title: title.trim() || undefined,
         kind,
         checklist: checklist.filter((i) => i.text.trim() !== ''),
+        repeat,
+        remindMinutes,
         markReviewed: true,
       })
       if (allLinked.length > 0) {
@@ -208,6 +213,37 @@ export default function FullEntry() {
               ×
             </button>
           )}
+        </div>
+        <div className="full-schedule-row">
+          <label className="full-select-label">
+            <span>Напоминание</span>
+            <select
+              value={remindMinutes === null ? '' : String(remindMinutes)}
+              onChange={(e) =>
+                setRemindMinutes(e.target.value === '' ? null : Number(e.target.value))
+              }
+            >
+              {REMIND_OPTIONS.map((opt) => (
+                <option key={String(opt.value)} value={opt.value === null ? '' : String(opt.value)}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="full-select-label">
+            <span>Повтор</span>
+            <select
+              value={repeat ?? ''}
+              onChange={(e) => setRepeat((e.target.value || null) as RepeatRule | null)}
+            >
+              <option value="">Не повторять</option>
+              {(Object.keys(REPEAT_LABELS) as RepeatRule[]).map((rule) => (
+                <option key={rule} value={rule}>
+                  {REPEAT_LABELS[rule]}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
       </section>
 

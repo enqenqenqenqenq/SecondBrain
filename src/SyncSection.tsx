@@ -5,6 +5,8 @@ import { backupFileName } from './backupText'
 import { exportData, serializeExport } from './storage'
 import { sync, useSync } from './sync'
 import { formatDiagnosticReport, getSyncDiagnostics, truncateClientId } from './sync/diagnostics'
+import { getDeviceName, getSyncHistory, setDeviceName } from './sync/deviceName'
+import { getSelectedFolderHandle, isFolderSyncSupported, pickSyncFolder } from './sync/folderStore'
 import {
   WEB_CLIENT_ID_STORAGE_KEY,
   getConfiguredWebClientId,
@@ -18,6 +20,9 @@ import {
   getConfiguredAndroidClientId,
 } from './sync/googleNative'
 import { STRENGTH, describeError, lastAtText, statusText } from './sync/messages'
+import { getSyncProvider, setSyncProvider, SYNC_PROVIDER_LABELS } from './sync/transport'
+import type { SyncProvider } from './sync/transport'
+import { loadWebDavConfig, saveWebDavConfig, WEBDAV_PRESETS } from './sync/webdav'
 import SyncIcon from './SyncIcon'
 import './SyncSection.css'
 
@@ -42,6 +47,10 @@ export default function SyncSection() {
   const [customClientId, setCustomClientId] = useState(
     activeClientId !== defaultClientId ? activeClientId : '',
   )
+  const [provider, setProvider] = useState<SyncProvider>(() => getSyncProvider())
+  const [webdav, setWebdav] = useState(() => loadWebDavConfig())
+  const [folderName, setFolderName] = useState(() => getSelectedFolderHandle()?.name ?? '')
+  const [deviceLabel, setDeviceLabel] = useState(() => getDeviceName())
   const dialogRef = useRef<HTMLDialogElement>(null)
 
   useEffect(() => {
@@ -97,10 +106,26 @@ export default function SyncSection() {
 
   const begin = () =>
     run(async () => {
+      if (provider === 'webdav') {
+        if (!webdav.url.trim() || !webdav.username.trim() || !webdav.password) {
+          throw new Error('Заполните адрес, логин и пароль для WebDAV')
+        }
+        saveWebDavConfig(webdav)
+      } else if (provider === 'folder' && !getSelectedFolderHandle()) {
+        const picked = await pickSyncFolder()
+        setFolderName(picked.name)
+      }
+      setSyncProvider(provider)
       const step = await sync.beginConnect()
       reset()
       setDialog(step.needs === 'create' ? 'create' : 'enter')
     })
+
+  function changeProvider(next: SyncProvider) {
+    setSyncProvider(next)
+    setProvider(next)
+    setError('')
+  }
 
   const needsNew = dialog === 'create' || dialog === 'restart'
   const strength = passwordStrength(password)
@@ -141,9 +166,25 @@ export default function SyncSection() {
         </div>
       </div>
 
+      <div className="sync-device-row">
+        <label htmlFor="sync-device-name" className="hint">
+          Название этого устройства (для журнала и конфликтов):
+        </label>
+        <input
+          id="sync-device-name"
+          type="text"
+          className="sync-input"
+          value={deviceLabel}
+          onChange={(e) => {
+            setDeviceLabel(e.target.value)
+            setDeviceName(e.target.value)
+          }}
+        />
+      </div>
+
       <dl>
         <div>
-          <dt>Google Диск</dt>
+          <dt>{connected ? SYNC_PROVIDER_LABELS[provider] : 'Статус'}</dt>
           <dd role="status">
             <span className="sync-status-line">
               <SyncIcon status={status} size={18} />
@@ -173,20 +214,109 @@ export default function SyncSection() {
 
       {!connected && (
         <>
+          <div
+            className="sync-provider-tabs"
+            role="group"
+            aria-label="Способ облачной синхронизации"
+          >
+            <button
+              type="button"
+              className="sync-provider-btn"
+              aria-pressed={provider === 'google'}
+              onClick={() => changeProvider('google')}
+            >
+              Google Диск
+            </button>
+            <button
+              type="button"
+              className="sync-provider-btn"
+              aria-pressed={provider === 'webdav'}
+              onClick={() => changeProvider('webdav')}
+            >
+              WebDAV (Яндекс / сервер)
+            </button>
+            {isFolderSyncSupported() && (
+              <button
+                type="button"
+                className="sync-provider-btn"
+                aria-pressed={provider === 'folder'}
+                onClick={() => changeProvider('folder')}
+              >
+                Папка на ПК
+              </button>
+            )}
+          </div>
+
+          {provider === 'webdav' && (
+            <div className="sync-webdav-form">
+              <div className="sync-webdav-presets" role="group" aria-label="Шаблоны WebDAV">
+                {WEBDAV_PRESETS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className="sync-preset-chip"
+                    onClick={() => setWebdav((w) => ({ ...w, url: p.url }))}
+                    title={p.hint}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="url"
+                className="sync-input"
+                placeholder="https://webdav.yandex.ru/SecondBrain/"
+                aria-label="Адрес сервера WebDAV"
+                value={webdav.url}
+                onChange={(e) => setWebdav((w) => ({ ...w, url: e.target.value }))}
+              />
+              <input
+                type="text"
+                className="sync-input"
+                placeholder="Логин"
+                aria-label="Логин WebDAV"
+                value={webdav.username}
+                onChange={(e) => setWebdav((w) => ({ ...w, username: e.target.value }))}
+              />
+              <input
+                type="password"
+                className="sync-input"
+                placeholder="Пароль приложения"
+                aria-label="Пароль WebDAV"
+                value={webdav.password}
+                onChange={(e) => setWebdav((w) => ({ ...w, password: e.target.value }))}
+              />
+              <p className="hint">
+                Для Яндекс.Диска создайте пароль приложения в Яндекс ID. Сервер WebDAV должен
+                поддерживать запросы из браузера (CORS) или работу через APK.
+              </p>
+            </div>
+          )}
+
+          {provider === 'folder' && (
+            <p className="hint">
+              {folderName
+                ? `Выбрана папка: ${folderName}`
+                : 'Выберите папку на компьютере (например, папку Яндекс.Диска, Syncthing или Dropbox).'}
+            </p>
+          )}
+
           <button
             type="button"
             className="settings-button"
             disabled={busy}
             onClick={() => void begin()}
           >
-            Подключить Google Диск
+            {provider === 'google'
+              ? 'Подключить Google Диск'
+              : provider === 'webdav'
+                ? 'Подключить WebDAV'
+                : folderName
+                  ? 'Подключить выбранную папку'
+                  : 'Выбрать папку и подключить'}
           </button>
           <p className="hint">
-            Данные шифруются на этом устройстве, на Диск уходит только шифр. Нужен пароль защиты.
-          </p>
-          <p className="hint">
-            Уже подключали Диск на другом устройстве? Нажмите кнопку и введите тот же пароль защиты:
-            данные придут с Диска, а не создадутся заново.
+            Данные шифруются на этом устройстве, наружу уходит только шифр. Нужен пароль защиты.
           </p>
         </>
       )}
@@ -321,6 +451,24 @@ export default function SyncSection() {
       )}
 
       {error && dialog === null && <p className="settings-error">{error}</p>}
+
+      {getSyncHistory().length > 0 && (
+        <details className="sync-diag">
+          <summary>Журнал синхронизации ({getSyncHistory().length})</summary>
+          <ul className="sync-diag-log" aria-label="История синхронизации по устройствам">
+            {getSyncHistory()
+              .slice(-10)
+              .reverse()
+              .map((h, i) => (
+                <li key={`${h.at}-${i}`}>
+                  <strong>{h.deviceName}</strong> · {h.provider} · {lastAtText(h.at)} —{' '}
+                  {h.ok ? '✓ ' : '⚠ '}
+                  {h.note}
+                </li>
+              ))}
+          </ul>
+        </details>
+      )}
 
       <details className="sync-diag">
         <summary>Диагностика подключения</summary>
