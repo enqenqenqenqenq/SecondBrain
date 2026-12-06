@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
 import { buildCardSummary, monthlyActivity } from './cardAnalytics'
 import EditCardSheet from './EditCardSheet'
@@ -6,14 +6,19 @@ import { formatBirthday } from './noteFormat'
 import MergeSheet from './MergeSheet'
 import NoteList from './NoteList'
 import { withUnit } from './plural'
-import { describeEvent, mergeCards, watchCard } from './storage'
-import type { Card } from './storage'
+import { prefillQuickEntry } from './quickEntryPrefill'
+import { foldedFor, matches, parseQuery } from './search'
+import { deleteCard, describeEvent, mergeCards, watchCard } from './storage'
+import type { Card, LinkRole } from './storage'
 import { useCardFeed, useCards, useRelatedCards } from './useCards'
 import { useNow } from './useNow'
 import './NoteCard.css'
 import './Dossier.css'
 
 const DAYS: [string, string, string] = ['день', 'дня', 'дней']
+const NOTES: [string, string, string] = ['запись', 'записи', 'записей']
+
+type RoleFilter = 'all' | LinkRole
 
 // Назад в то место, откуда пришли, а если пришли по прямой ссылке, то в досье
 function goBack(e: MouseEvent<HTMLAnchorElement>) {
@@ -33,11 +38,23 @@ export default function CardPage({ id }: { id: string }) {
   const cards = useCards()
   const [merging, setMerging] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [roleFilter, setRoleFilter] = useState<RoleFilter>('all')
+  const [query, setQuery] = useState('')
+  const [deleteError, setDeleteError] = useState(false)
+  const deleteDialogRef = useRef<HTMLDialogElement>(null)
 
   useEffect(() => watchCard(id, setCard, () => setCard(undefined)), [id])
 
-  const notes = useMemo(() => feed?.map((e) => e.note) ?? [], [feed])
   const roles = useMemo(() => new Map(feed?.map((e) => [e.note.id, e.role]) ?? []), [feed])
+  const words = useMemo(() => parseQuery(query), [query])
+  const shownNotes = useMemo(() => {
+    if (!feed) return []
+    const byRole = roleFilter === 'all' ? feed : feed.filter((entry) => entry.role === roleFilter)
+    const raw = byRole.map((e) => e.note)
+    if (words.length === 0) return raw
+    return raw.filter((note) => matches(foldedFor(note.id, note.rev, note.text), words))
+  }, [feed, roleFilter, words])
+
   const summary = useMemo(
     () => (feed ? buildCardSummary(feed, related ?? [], now) : null),
     [feed, related, now],
@@ -70,12 +87,51 @@ export default function CardPage({ id }: { id: string }) {
     ...card.facts.map((f) => [f.label, f.value] as [string, string]),
   ]
 
+  async function removeCard() {
+    if (!card) return
+    try {
+      await deleteCard(card.id)
+      deleteDialogRef.current?.close()
+      window.location.hash = '#/dossier'
+    } catch {
+      setDeleteError(true)
+    }
+  }
+
+  const startNote = () => {
+    prefillQuickEntry(card)
+    window.location.hash = '#/'
+  }
+
   return (
     <main className="card dossier-card">
       {back}
       <p className="kind">{card.kind === 'person' ? 'Человек' : 'Место'}</p>
       <h1 className="dossier-name">{card.name}</h1>
       {card.aliases.length > 0 && <p className="aliases">{card.aliases.join(', ')}</p>}
+
+      <div className="card-actions-bar" role="toolbar" aria-label="Действия с карточкой">
+        <button type="button" className="card-action primary" onClick={startNote}>
+          + Запись
+        </button>
+        <button type="button" className="card-action" onClick={() => setEditing(true)}>
+          Изменить
+        </button>
+        <button type="button" className="card-action" onClick={() => setMerging(true)}>
+          Объединить
+        </button>
+        <button
+          type="button"
+          className="card-action danger"
+          onClick={() => {
+            setDeleteError(false)
+            deleteDialogRef.current?.showModal()
+          }}
+        >
+          Удалить
+        </button>
+      </div>
+
       {card.description && <p className="description">{card.description}</p>}
 
       {details.length > 0 && (
@@ -185,17 +241,68 @@ export default function CardPage({ id }: { id: string }) {
       <h2 className="field-title">
         Записи <span className="count-badge">{feed?.length ?? 0}</span>
       </h2>
+
       {feed && feed.length > 0 && (
-        <NoteList notes={notes} now={now} roles={card.kind === 'person' ? roles : undefined} />
+        <div className="card-feed-controls">
+          {card.kind === 'person' && (
+            <div className="sort-row" role="group" aria-label="Фильтр по роли">
+              {(
+                [
+                  { value: 'all', label: 'Все' },
+                  { value: 'with', label: 'Был со мной' },
+                  { value: 'mentioned', label: 'Упомянут' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className="sort-chip"
+                  aria-pressed={roleFilter === opt.value}
+                  onClick={() => setRoleFilter(opt.value)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="search">
+            <svg className="search-icon" viewBox="0 0 20 20" aria-hidden="true">
+              <circle
+                cx="8.5"
+                cy="8.5"
+                r="5.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+              />
+              <line x1="12.7" y1="12.7" x2="17" y2="17" stroke="currentColor" strokeWidth="1.8" />
+            </svg>
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => e.key === 'Escape' && setQuery('')}
+              placeholder="Поиск в записях карточки"
+              aria-label="Поиск в записях карточки"
+              autoComplete="off"
+            />
+          </div>
+        </div>
+      )}
+
+      {shownNotes.length > 0 && (
+        <NoteList
+          notes={shownNotes}
+          now={now}
+          words={words}
+          roles={card.kind === 'person' ? roles : undefined}
+        />
       )}
       {feed?.length === 0 && <p className="empty">Пока пусто</p>}
-
-      <button type="button" className="merge-open" onClick={() => setEditing(true)}>
-        Изменить карточку
-      </button>
-      <button type="button" className="merge-open" onClick={() => setMerging(true)}>
-        Объединить с другой карточкой
-      </button>
+      {feed && feed.length > 0 && shownNotes.length === 0 && (
+        <p className="empty">Ничего не найдено</p>
+      )}
 
       {editing && <EditCardSheet card={card} onClose={() => setEditing(false)} />}
 
@@ -211,6 +318,24 @@ export default function CardPage({ id }: { id: string }) {
           onClose={() => setMerging(false)}
         />
       )}
+
+      <dialog ref={deleteDialogRef} className="confirm" aria-labelledby="delete-card-title">
+        <h2 id="delete-card-title">Удалить карточку «{card.name}»?</h2>
+        <p>
+          {(feed?.length ?? 0) > 0
+            ? `Связь потеряют ${withUnit(feed!.length, NOTES)}, но сами записи останутся в ленте.`
+            : 'Карточка скроется из досье.'}
+        </p>
+        {deleteError && <p className="empty">Не удалось удалить карточку</p>}
+        <div className="confirm-actions">
+          <button type="button" onClick={() => deleteDialogRef.current?.close()}>
+            Отмена
+          </button>
+          <button type="button" className="danger-text" onClick={() => void removeCard()}>
+            Удалить
+          </button>
+        </div>
+      </dialog>
     </main>
   )
 }

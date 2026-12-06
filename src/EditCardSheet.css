@@ -59,3 +59,33 @@
 .edit-card .hint {
   margin: 6px 0 0;
 }
+
+.fact-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.fact-preset {
+  height: 28px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text);
+  cursor: pointer;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.fact-preset:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.dirty-confirm p {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: var(--danger);
+}

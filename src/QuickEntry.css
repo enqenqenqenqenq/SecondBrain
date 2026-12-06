@@ -106,3 +106,23 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+@media (max-height: 560px) {
+  .quick {
+    gap: 8px;
+    padding: 8px 16px 72px;
+  }
+
+  .quick h1 {
+    margin: 4px 0 0;
+  }
+
+  .quick textarea {
+    min-height: 96px;
+    height: 22dvh;
+  }
+
+  .save {
+    height: 44px;
+  }
+}

@@ -8,6 +8,7 @@
   margin: 0 auto;
   padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
   overflow: auto;
+  overscroll-behavior-y: contain;
   color: var(--text-h);
   background: var(--bg);
   border: none;

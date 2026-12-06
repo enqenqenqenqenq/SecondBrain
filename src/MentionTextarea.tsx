@@ -98,6 +98,24 @@ export default function MentionTextarea({
     onKeyDown?.(e)
   }
 
+  function insertTrigger() {
+    const el = ref.current
+    const pos = el ? (el.selectionStart ?? value.length) : value.length
+    const before = value.slice(0, pos)
+    const after = value.slice(el ? (el.selectionEnd ?? pos) : pos)
+    const prefix = before === '' || /\s$/.test(before) ? '@' : ' @'
+    const nextValue = `${before}${prefix}${after}`
+    const nextCaret = before.length + prefix.length
+    setDismissed(null)
+    setActive(0)
+    setCaret(nextCaret)
+    onChange(nextValue)
+    window.setTimeout(() => {
+      ref.current?.focus()
+      ref.current?.setSelectionRange(nextCaret, nextCaret)
+    }, 0)
+  }
+
   return (
     <div className="mention-wrap">
       <textarea
@@ -115,6 +133,16 @@ export default function MentionTextarea({
         aria-controls={visible ? listId : undefined}
         aria-activedescendant={visible ? `${listId}-${current}` : undefined}
       />
+      <div className="mention-toolbar">
+        <button
+          type="button"
+          className="mention-trigger"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={insertTrigger}
+        >
+          @ Упомянуть
+        </button>
+      </div>
       {visible && (
         <ul id={listId} className="mention-list" role="listbox" aria-label="Люди и места">
           {options.map((option, i) => {

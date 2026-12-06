@@ -3,6 +3,7 @@ import type { KeyboardEvent } from 'react'
 import { buildCompletion, pruneMentions } from './mentions'
 import type { Picked } from './mentions'
 import MentionTextarea from './MentionTextarea'
+import { takeQuickEntryPrefill } from './quickEntryPrefill'
 import { completeNote, createNote, deleteNote, describeEvent } from './storage'
 import { parseTimeFromText } from './timeFromText'
 import { useCards } from './useCards'
@@ -17,10 +18,18 @@ type Notice =
 const clock = (d: Date) => d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
 
 export default function QuickEntry() {
-  const [text, setText] = useState('')
+  const [initial] = useState<{ text: string; picked: Picked[] }>(() => {
+    const card = takeQuickEntryPrefill()
+    if (!card) return { text: '', picked: [] }
+    return {
+      text: `@${card.name} `,
+      picked: [{ cardId: card.id, role: card.kind === 'person' ? 'with' : null }],
+    }
+  })
+  const [text, setText] = useState(initial.text)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState<Notice>(null)
-  const [picked, setPicked] = useState<Picked[]>([])
+  const [picked, setPicked] = useState<Picked[]>(initial.picked)
   const cards = useCards()
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const now = useNow()

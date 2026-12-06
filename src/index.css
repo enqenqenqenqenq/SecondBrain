@@ -54,6 +54,12 @@ body {
   margin: 0;
 }
 
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
 /* Переключатель из нескольких вариантов: используется в досье и в настройках */
 .segmented {
   display: flex;

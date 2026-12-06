@@ -1,31 +1,51 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Backup from './Backup'
 import { BUILD } from './buildInfo'
 import { formatBytes, readDeviceStorage, requestPersistence } from './deviceStorage'
 import LockSection from './LockSection'
 import type { DeviceStorage } from './deviceStorage'
-import { countNotes, deleteAllData } from './storage'
+import { cardStats, deleteAllData, isUnreviewed } from './storage'
 import { sync, useSync } from './sync'
 import SyncSection from './SyncSection'
 import { applyTheme, readTheme, saveTheme, THEME_OPTIONS } from './theme'
 import type { ThemeChoice } from './theme'
+import { useCards } from './useCards'
+import { useNotes } from './useNotes'
 import './Settings.css'
 
 const SOURCE_URL = 'https://github.com/enqenqenqenqenq/SecondBrain'
 
 export default function Settings() {
-  const [count, setCount] = useState<number | null>(null)
+  const { notes } = useNotes()
+  const cards = useCards()
+  const [linksCount, setLinksCount] = useState<number | null>(null)
   const [device, setDevice] = useState<DeviceStorage | null>(null)
   const [denied, setDenied] = useState(false)
+  const [wipeError, setWipeError] = useState(false)
   const [theme, setTheme] = useState<ThemeChoice>(readTheme)
   const [confirming, setConfirming] = useState(false)
   const [wiping, setWiping] = useState(false)
   const synced = useSync().status.kind !== 'off'
 
+  const peopleCount = useMemo(
+    () => (cards ? cards.filter((c) => c.kind === 'person').length : null),
+    [cards],
+  )
+  const placesCount = useMemo(
+    () => (cards ? cards.filter((c) => c.kind === 'place').length : null),
+    [cards],
+  )
+  const unreviewedCount = useMemo(() => (notes ? notes.filter(isUnreviewed).length : null), [notes])
+
   useEffect(() => {
     let alive = true
-    countNotes()
-      .then((n) => alive && setCount(n))
+    cardStats()
+      .then((stats) => {
+        if (!alive) return
+        let total = 0
+        for (const s of stats.values()) total += s.count
+        setLinksCount(total)
+      })
       .catch(() => {})
     void readDeviceStorage().then((info) => alive && setDevice(info))
     return () => {
@@ -50,6 +70,7 @@ export default function Settings() {
   async function wipe() {
     if (wiping) return
     setWiping(true)
+    setWipeError(false)
     try {
       sync.stop()
       await deleteAllData()
@@ -57,7 +78,7 @@ export default function Settings() {
       window.location.reload()
     } catch {
       setWiping(false)
-      setDenied(true)
+      setWipeError(true)
     }
   }
 
@@ -90,7 +111,23 @@ export default function Settings() {
         <dl>
           <div>
             <dt>Записей</dt>
-            <dd>{count ?? '…'}</dd>
+            <dd>{notes ? notes.length : '…'}</dd>
+          </div>
+          <div>
+            <dt>Неразобранных</dt>
+            <dd>{unreviewedCount ?? '…'}</dd>
+          </div>
+          <div>
+            <dt>Людей</dt>
+            <dd>{peopleCount ?? '…'}</dd>
+          </div>
+          <div>
+            <dt>Мест</dt>
+            <dd>{placesCount ?? '…'}</dd>
+          </div>
+          <div>
+            <dt>Связей</dt>
+            <dd>{linksCount ?? '…'}</dd>
           </div>
           {device !== null && device.usage !== null && (
             <div>
@@ -146,6 +183,9 @@ export default function Settings() {
               Удалятся все записи, карточки, связи и настройки синхронизации на этом устройстве.
               Файлы на Диске останутся, но без ключа их не открыть. Отменить это нельзя.
             </p>
+            {wipeError && (
+              <p className="settings-error">Не удалось удалить данные на этом устройстве.</p>
+            )}
             <div className="settings-buttons">
               <button
                 type="button"

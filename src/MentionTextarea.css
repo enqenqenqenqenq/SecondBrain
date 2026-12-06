@@ -3,6 +3,29 @@
   flex-direction: column;
 }
 
+.mention-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+.mention-trigger {
+  height: 30px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.mention-trigger:hover {
+  border-color: var(--accent);
+}
+
 .mention-list {
   max-height: 232px;
   margin: 6px 0 0;

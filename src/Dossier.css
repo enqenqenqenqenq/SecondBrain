@@ -232,6 +232,45 @@
   color: var(--text);
 }
 
+/* Панель быстрых действий в шапке карточки */
+.card-actions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.card-action {
+  height: 36px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-h);
+  cursor: pointer;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.card-action.primary {
+  color: var(--accent-contrast);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.card-action.danger {
+  color: var(--danger);
+}
+
+.card-feed-controls {
+  margin-bottom: 10px;
+}
+
+.card-feed-controls .search {
+  margin-bottom: 6px;
+}
+
 /* Полоса сортировки в списке досье */
 .sort-row {
   display: flex;
@@ -250,6 +289,17 @@
   background: none;
   border: 1px solid var(--border);
   border-radius: 15px;
+}
+
+@media (pointer: coarse) {
+  .sort-chip {
+    min-height: 38px;
+    border-radius: 19px;
+  }
+
+  .card-action {
+    min-height: 40px;
+  }
 }
 
 .sort-chip[aria-pressed='true'] {

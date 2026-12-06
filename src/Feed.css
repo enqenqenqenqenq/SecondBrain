@@ -142,3 +142,39 @@
   font-size: 13px;
   color: var(--text);
 }
+
+@media (max-width: 520px) {
+  .filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 4px;
+    mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
+  }
+
+  .filters::-webkit-scrollbar {
+    display: none;
+  }
+
+  .filter-group,
+  .filter {
+    flex-shrink: 0;
+  }
+}
+
+@media (pointer: coarse) {
+  .filter,
+  .filter-clear {
+    min-height: 40px;
+  }
+
+  .filter-clear {
+    width: 40px;
+  }
+
+  .back {
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+  }
+}

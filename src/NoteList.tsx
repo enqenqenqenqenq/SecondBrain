@@ -34,10 +34,24 @@ export default function NoteList({
   const listRef = useRef<HTMLDivElement>(null)
   const [offset, setOffset] = useState(0)
 
-  // Расстояние от верха страницы до списка нужно виртуальному списку для расчёта прокрутки.
-  // Список появляется вместе с шапкой над ним, поэтому достаточно измерить один раз.
+  // Расстояние от верха страницы до списка может меняться, если над списком раскрываются фильтры,
+  // баннеры или блок напоминаний — пересчитываем через ResizeObserver и resize.
   useLayoutEffect(() => {
-    setOffset(listRef.current ? listRef.current.getBoundingClientRect().top + window.scrollY : 0)
+    const measure = () => {
+      const top = listRef.current ? listRef.current.getBoundingClientRect().top + window.scrollY : 0
+      setOffset((prev) => (Math.abs(prev - top) < 0.5 ? prev : top))
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    if (typeof ResizeObserver === 'undefined') {
+      return () => window.removeEventListener('resize', measure)
+    }
+    const observer = new ResizeObserver(measure)
+    if (listRef.current?.parentElement) observer.observe(listRef.current.parentElement)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', measure)
+    }
   }, [])
 
   // Высоты запоминаются по номеру записи, а не по её месту в списке: при поиске под тем же

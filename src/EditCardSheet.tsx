@@ -14,6 +14,9 @@ interface FactDraft {
   value: string
 }
 
+const PERSON_PRESETS = ['Телефон', 'Telegram', 'Работа', 'Откуда знакомы', 'Интересы']
+const PLACE_PRESETS = ['Часы работы', 'Как добраться', 'Любимое', 'Заметка']
+
 const toFacts = (facts: Fact[]): FactDraft[] =>
   facts.length > 0 ? facts.map((f) => ({ ...f })) : []
 
@@ -40,10 +43,29 @@ export default function EditCardSheet({ card, onClose }: { card: Card; onClose: 
   const [facts, setFacts] = useState<FactDraft[]>(toFacts(card.facts))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
 
   useEffect(() => {
     if (ref.current && !ref.current.open) ref.current.showModal()
   }, [])
+
+  const initialDay = card.birthday ? String(card.birthday.day) : ''
+  const initialMonth = card.birthday ? String(card.birthday.month) : ''
+  const initialYear = card.birthday?.year === undefined ? '' : String(card.birthday.year)
+  const isDirty =
+    name !== card.name ||
+    aliases !== card.aliases.join(', ') ||
+    description !== card.description ||
+    address !== card.address ||
+    day !== initialDay ||
+    month !== initialMonth ||
+    year !== initialYear ||
+    JSON.stringify(facts) !== JSON.stringify(toFacts(card.facts))
+
+  const requestClose = () => {
+    if (isDirty) setConfirmDiscard(true)
+    else onClose()
+  }
 
   async function save() {
     if (saving) return
@@ -75,6 +97,11 @@ export default function EditCardSheet({ card, onClose }: { card: Card; onClose: 
   const setFact = (index: number, change: Partial<FactDraft>) =>
     setFacts((list) => list.map((f, i) => (i === index ? { ...f, ...change } : f)))
 
+  const usedLabels = new Set(facts.map((f) => f.label.trim().toLowerCase()).filter(Boolean))
+  const presets = (card.kind === 'person' ? PERSON_PRESETS : PLACE_PRESETS).filter(
+    (p) => !usedLabels.has(p.toLowerCase()),
+  )
+
   return (
     <dialog
       ref={ref}
@@ -83,12 +110,23 @@ export default function EditCardSheet({ card, onClose }: { card: Card; onClose: 
       onClose={onClose}
       onCancel={(e) => {
         e.preventDefault()
-        onClose()
+        requestClose()
+      }}
+      onClick={(e) => {
+        if (e.target !== ref.current) return
+        const box = ref.current?.getBoundingClientRect()
+        if (!box) return
+        const outside =
+          e.clientX < box.left ||
+          e.clientX > box.right ||
+          e.clientY < box.top ||
+          e.clientY > box.bottom
+        if (outside) requestClose()
       }}
     >
       <div className="sheet-head">
         <h2 id="edit-card-title">Изменить карточку</h2>
-        <button type="button" className="link-button" onClick={onClose}>
+        <button type="button" className="link-button" onClick={requestClose}>
           Закрыть
         </button>
       </div>
@@ -207,24 +245,56 @@ export default function EditCardSheet({ card, onClose }: { card: Card; onClose: 
           >
             + Добавить строку
           </button>
+          {presets.length > 0 && (
+            <div className="fact-presets" role="group" aria-label="Быстрые поля анкеты">
+              {presets.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  className="fact-preset"
+                  onClick={() => setFacts((list) => [...list, { label: preset, value: '' }])}
+                >
+                  + {preset}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {error && <p className="settings-error">{error}</p>}
       </div>
 
-      <div className="settings-buttons">
-        <button
-          type="button"
-          className="settings-button"
-          onClick={() => void save()}
-          disabled={saving || !name.trim()}
-        >
-          {saving ? 'Сохраняю…' : 'Сохранить'}
-        </button>
-        <button type="button" className="settings-button secondary" onClick={onClose}>
-          Отмена
-        </button>
-      </div>
+      {confirmDiscard ? (
+        <div className="dirty-confirm" role="alert">
+          <p>Есть несохранённые правки. Закрыть без сохранения?</p>
+          <div className="settings-buttons">
+            <button type="button" className="settings-button danger" onClick={onClose}>
+              Закрыть
+            </button>
+            <button
+              type="button"
+              className="settings-button secondary"
+              onClick={() => setConfirmDiscard(false)}
+            >
+              Остаться
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="settings-buttons">
+          <button
+            type="button"
+            className="settings-button"
+            onClick={() => void save()}
+            disabled={saving || !name.trim()}
+          >
+            {saving ? 'Сохраняю…' : 'Сохранить'}
+          </button>
+          <button type="button" className="settings-button secondary" onClick={requestClose}>
+            Отмена
+          </button>
+        </div>
+      )}
     </dialog>
   )
 }
