@@ -10,6 +10,7 @@ import type {
   Fact,
   Link,
   Note,
+  NoteAttachment,
   NoteColor,
   NoteKind,
   NotePriority,
@@ -224,6 +225,54 @@ function toChecklist(v: unknown): ChecklistItem[] | null {
   return out
 }
 
+const MAX_ATTACHMENT_DATA_URL = 1_200_000
+
+function toAttachments(v: unknown): NoteAttachment[] | null {
+  if (!Array.isArray(v) || v.length > 12) return null
+  const out: NoteAttachment[] = []
+  for (const rawItem of v) {
+    if (!isRecord(rawItem) || !isId(rawItem.id)) return null
+    if (rawItem.kind !== 'image' && rawItem.kind !== 'audio') return null
+    if (
+      typeof rawItem.mime !== 'string' ||
+      rawItem.mime.length === 0 ||
+      rawItem.mime.length > 100
+    ) {
+      return null
+    }
+    if (
+      typeof rawItem.dataUrl !== 'string' ||
+      rawItem.dataUrl.length === 0 ||
+      rawItem.dataUrl.length > MAX_ATTACHMENT_DATA_URL
+    ) {
+      return null
+    }
+    const prefix = rawItem.kind === 'image' ? 'data:image/' : 'data:audio/'
+    if (!rawItem.dataUrl.startsWith(prefix)) return null
+    if (!isNum(rawItem.size) || !isNum(rawItem.createdAt)) return null
+    if (
+      rawItem.name !== undefined &&
+      (typeof rawItem.name !== 'string' || rawItem.name.length > 200)
+    ) {
+      return null
+    }
+    if (rawItem.durationSec !== undefined && !isNum(rawItem.durationSec)) return null
+    out.push({
+      id: rawItem.id,
+      kind: rawItem.kind,
+      mime: rawItem.mime,
+      dataUrl: rawItem.dataUrl,
+      size: rawItem.size,
+      createdAt: rawItem.createdAt,
+      ...(typeof rawItem.name === 'string' && rawItem.name.trim()
+        ? { name: rawItem.name.trim() }
+        : {}),
+      ...(typeof rawItem.durationSec === 'number' ? { durationSec: rawItem.durationSec } : {}),
+    })
+  }
+  return out
+}
+
 function toNote(o: Raw, allowDeleted = false): Note | null {
   const base = common(o, allowDeleted)
   if (!base || !isStr(o.text) || o.text.trim() === '') return null
@@ -258,6 +307,12 @@ function toNote(o: Raw, allowDeleted = false): Note | null {
     if (!parsed) return null
     if (parsed.length > 0) checklist = parsed
   }
+  let attachments: NoteAttachment[] | undefined
+  if (o.attachments !== undefined) {
+    const parsedAtt = toAttachments(o.attachments)
+    if (!parsedAtt) return null
+    if (parsedAtt.length > 0) attachments = parsedAtt
+  }
   const e = o.event as Note['event']
   return {
     ...base,
@@ -272,6 +327,7 @@ function toNote(o: Raw, allowDeleted = false): Note | null {
     ...(o.color ? { color: o.color as NoteColor } : {}),
     ...(o.archivedAt !== undefined && { archivedAt: o.archivedAt as number | null }),
     ...(checklist && { checklist }),
+    ...(attachments && { attachments }),
     event: { precision: e.precision, from: e.from, to: e.to },
     timeIsAuto: o.timeIsAuto,
     reviewedAt: o.reviewedAt as number | null,

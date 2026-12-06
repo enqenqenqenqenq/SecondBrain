@@ -16,3 +16,7 @@ dist-ssr/
 
 # Собранные установочные файлы Android
 *.apk
+
+# Playwright E2E отчёты и скриншоты локальных прогонов
+playwright-report/
+test-results/

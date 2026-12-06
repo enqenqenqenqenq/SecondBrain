@@ -713,4 +713,59 @@ describe('версии и копии при конфликте в файле', (
       incomingText: 'другая версия текста',
     })
   })
+
+  it('сохраняет и проверяет вложения (WebP фото и голосовые заметки), отклоняя небезопасные URI', async () => {
+    const withMedia = await createNote('запись с фото и голосом', undefined, {
+      attachments: [
+        {
+          id: 'att-img',
+          kind: 'image',
+          mime: 'image/webp',
+          name: 'screen.webp',
+          dataUrl: 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4',
+          size: 120,
+          createdAt: 1000,
+        },
+        {
+          id: 'att-aud',
+          kind: 'audio',
+          mime: 'audio/webm',
+          dataUrl: 'data:audio/webm;base64,GkXfo59ChoEB',
+          size: 240,
+          durationSec: 4,
+          createdAt: 2000,
+        },
+      ],
+    })
+    const exported = await exportData(new Date(2026, 0, 3))
+    const raw = serializeExport(exported)
+    await wipe()
+    await importData(parseOk(raw), { commit: true })
+    const restored = await db.notes.get(withMedia.id)
+    expect(restored?.attachments).toHaveLength(2)
+    expect(restored?.attachments?.[0].mime).toBe('image/webp')
+    expect(restored?.attachments?.[1].durationSec).toBe(4)
+
+    const malicious = parseOk(
+      file({
+        notes: [
+          noteRaw({
+            id: 'bad-att',
+            attachments: [
+              {
+                id: 'x',
+                kind: 'image',
+                mime: 'image/png',
+                dataUrl: 'javascript:alert(1)',
+                size: 10,
+                createdAt: 1,
+              },
+            ],
+          }),
+        ],
+      }),
+    )
+    expect(malicious.notes).toEqual([])
+    expect(malicious.invalid).toBe(1)
+  })
 })

@@ -16,5 +16,5 @@
     "correctness": "error",
     "suspicious": "warn"
   },
-  "ignorePatterns": ["android/**", "resources/**"]
+  "ignorePatterns": ["android/**", "resources/**", "playwright-report/**", "test-results/**"]
 }

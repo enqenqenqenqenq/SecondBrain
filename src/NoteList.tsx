@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useWindowVirtualizer } from '@tanstack/react-virtual'
 import { ROLE_LABELS_LOWER } from './copy'
 import { openFeedWithCard, openFeedWithTag } from './feedFilters'
@@ -13,6 +13,7 @@ import { noteTags } from './tags'
 import { NOTE_PRIORITY_LABELS } from './textLinks'
 import './NoteList.css'
 
+const EMPTY_WORDS: string[] = []
 const EXPAND_MIN_CHARS = 180
 const isExpandable = (text: string): boolean =>
   text.length > EXPAND_MIN_CHARS || text.split('\n').length > 3
@@ -33,7 +34,7 @@ function RowText({ text, words }: { text: string; words: string[] }) {
 export default function NoteList({
   notes,
   now,
-  words = [],
+  words = EMPTY_WORDS,
   roles,
   noteCards,
   grouped = false,
@@ -124,11 +125,14 @@ export default function NoteList({
     scrollMargin: offset,
   })
 
+  const wordsKey = words.join('\0')
+
   // Пересчитываем замеры виртуальных строк при изменении чипов, групп, отступов и раскрытия,
-  // чтобы строки никогда не наезжали друг на друга после асинхронной загрузки связей.
-  useLayoutEffect(() => {
-    virtualizer.measure()
-  }, [virtualizer, notes, noteCards, groups, words, offset, expandedIds, selectMode])
+  // асинхронно через rAF, чтобы не вызывать рекурсивный цикл обновлений в React.
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => virtualizer.measure())
+    return () => cancelAnimationFrame(raf)
+  }, [virtualizer, notes, noteCards, groups, wordsKey, offset, expandedIds, selectMode])
 
   return (
     <div ref={listRef} className="list" style={{ height: virtualizer.getTotalSize() }}>

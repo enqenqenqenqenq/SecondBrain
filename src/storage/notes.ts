@@ -8,6 +8,7 @@ import type {
   ChecklistItem,
   ListOptions,
   Note,
+  NoteAttachment,
   NoteColor,
   NoteKind,
   NotePatch,
@@ -31,6 +32,7 @@ export interface CreateNoteOptions {
   pinned?: boolean
   priority?: NotePriority
   color?: NoteColor | null
+  attachments?: NoteAttachment[]
   tagIds?: string[]
   markReviewed?: boolean
 }
@@ -47,6 +49,7 @@ export async function createNote(
   const title = options?.title?.trim()
   const kind = options?.kind && options.kind !== 'note' ? options.kind : undefined
   const checklist = options?.checklist?.filter((item) => item.text.trim() !== '')
+  const attachments = options?.attachments?.filter((a) => Boolean(a.dataUrl))
   const note: Note = {
     id: crypto.randomUUID(),
     text: value,
@@ -56,6 +59,7 @@ export async function createNote(
     ...(checklist && checklist.length > 0
       ? { checklist: checklist.map((i) => ({ ...i, text: i.text.trim() })) }
       : {}),
+    ...(attachments && attachments.length > 0 ? { attachments } : {}),
     ...(options?.repeat ? { repeat: options.repeat } : {}),
     ...(options?.remindMinutes !== undefined && options.remindMinutes !== null
       ? { remindMinutes: options.remindMinutes }
@@ -157,6 +161,9 @@ export async function updateNote(id: string, patch: NotePatch): Promise<Note | u
       checklist: patch.checklist
         .filter((item) => item.text.trim() !== '')
         .map((item) => ({ ...item, text: item.text.trim() })),
+    }),
+    ...(patch.attachments !== undefined && {
+      attachments: patch.attachments.length > 0 ? patch.attachments : undefined,
     }),
     ...(patch.event !== undefined && { event: patch.event, timeIsAuto: false }),
     ...(patch.tagIds !== undefined

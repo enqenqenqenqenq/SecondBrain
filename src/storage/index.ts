@@ -96,6 +96,7 @@ export type { Season } from './fuzzyTime'
 export { seedNotes, removeSeededNotes, generateNotes, seedDemoExamples, SEED_TAG } from './seed'
 export type {
   Note,
+  NoteAttachment,
   NoteKind,
   NotePriority,
   NoteColor,

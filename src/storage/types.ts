@@ -16,6 +16,17 @@ export interface ChecklistItem {
   done: boolean
 }
 
+export interface NoteAttachment {
+  id: string
+  kind: 'image' | 'audio'
+  mime: string
+  name?: string
+  dataUrl: string
+  size: number
+  durationSec?: number
+  createdAt: number
+}
+
 // Время события: период от from до to, строки вида 2024-06-01T00:00
 export interface EventTime {
   precision: Precision
@@ -36,6 +47,7 @@ export interface Note {
   priority?: NotePriority
   color?: NoteColor | null
   archivedAt?: number | null
+  attachments?: NoteAttachment[]
   event: EventTime
   timeIsAuto: boolean
   reviewedAt: number | null
@@ -61,6 +73,7 @@ export interface NotePatch {
   priority?: NotePriority
   color?: NoteColor | null
   archivedAt?: number | null
+  attachments?: NoteAttachment[]
   event?: EventTime
   tagIds?: string[]
   reviewedAt?: number | null

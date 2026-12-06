@@ -16,6 +16,7 @@ import FormatToolbar from './FormatToolbar'
 import { buildCompletion, pruneMentions } from './mentions'
 import type { Picked } from './mentions'
 import MentionTextarea from './MentionTextarea'
+import NoteMediaSection from './NoteMediaSection'
 import { isApproximate } from './noteFormat'
 import { NOTE_KIND_LABELS } from './planning'
 import { triggerHaptic } from './preferences'
@@ -26,6 +27,7 @@ import type {
   ChecklistItem,
   EventTime,
   LinkRole,
+  NoteAttachment,
   NoteColor,
   NoteKind,
   NotePriority,
@@ -60,6 +62,7 @@ export default function FullEntry({ initialKind }: { initialKind?: NoteKind } = 
   const [timeOpen, setTimeOpen] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [checklist, setChecklist] = useState<ChecklistItem[]>(savedDraft?.checklist ?? [])
+  const [attachments, setAttachments] = useState<NoteAttachment[]>([])
   const [newCheckText, setNewCheckText] = useState('')
   const [repeat, setRepeat] = useState<RepeatRule | null>(savedDraft?.repeat ?? null)
   const [remindMinutes, setRemindMinutes] = useState<number | null>(
@@ -222,6 +225,7 @@ export default function FullEntry({ initialKind }: { initialKind?: NoteKind } = 
         priority,
         color,
         checklist: checklist.filter((i) => i.text.trim() !== ''),
+        attachments,
         repeat,
         remindMinutes,
         markReviewed: true,
@@ -581,6 +585,11 @@ export default function FullEntry({ initialKind }: { initialKind?: NoteKind } = 
             </button>
           </li>
         </ul>
+      </section>
+
+      <section className="full-section" aria-label="Вложения">
+        <span className="field-title">Фото и аудио</span>
+        <NoteMediaSection attachments={attachments} onChange={setAttachments} compact />
       </section>
 
       {error && <p className="empty">Не удалось сохранить запись. Текст остался на экране.</p>}

@@ -13,6 +13,7 @@ import MentionTextarea from './MentionTextarea'
 import { isApproximate } from './noteFormat'
 import { getNoteRevisions, recordNoteRevision } from './noteHistory'
 import type { NoteRevision } from './noteHistory'
+import NoteMediaSection from './NoteMediaSection'
 import { isNoteDone, isTaskLike, NOTE_KIND_LABELS, postponeEvent } from './planning'
 import { triggerHaptic } from './preferences'
 import {
@@ -906,6 +907,11 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
           </button>
         )}
       </div>
+
+      <NoteMediaSection
+        attachments={note.attachments ?? []}
+        onChange={(attachments) => void updateNote(note.id, { attachments })}
+      />
 
       <span className={isApproximate(note) ? 'when approx' : 'when'}>
         {describeEvent(note.event, now)}
