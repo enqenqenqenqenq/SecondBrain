@@ -128,6 +128,7 @@ export async function updateCard(id: string, patch: CardPatch): Promise<Card | u
     ...(patch.birthday !== undefined && { birthday }),
     ...(patch.facts !== undefined && { facts }),
     ...(patch.address !== undefined && { address }),
+    ...(patch.pinned !== undefined && { pinned: patch.pinned ? true : undefined }),
   }
   const deviceId = await getDeviceId()
   return db.transaction('rw', db.cards, async () => {

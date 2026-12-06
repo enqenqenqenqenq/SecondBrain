@@ -230,3 +230,52 @@
   border: 1px solid var(--border);
   border-radius: 999px;
 }
+
+.pin-pill {
+  font-size: 12px;
+}
+
+.priority-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 999px;
+}
+
+.priority-pill.high {
+  color: var(--danger);
+  background: var(--surface);
+  border: 1px solid var(--danger);
+}
+
+.priority-pill.low {
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.row.note-color-blue {
+  box-shadow: inset 3px 0 0 #3b6fd4;
+  padding-left: 10px;
+}
+
+.row.note-color-green {
+  box-shadow: inset 3px 0 0 #1b9c6e;
+  padding-left: 10px;
+}
+
+.row.note-color-amber {
+  box-shadow: inset 3px 0 0 #d97706;
+  padding-left: 10px;
+}
+
+.row.note-color-red {
+  box-shadow: inset 3px 0 0 #c0392b;
+  padding-left: 10px;
+}
+
+.row.note-color-violet {
+  box-shadow: inset 3px 0 0 #7c4dff;
+  padding-left: 10px;
+}

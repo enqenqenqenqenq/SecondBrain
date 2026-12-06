@@ -9,6 +9,7 @@ import { findRanges, makeSnippet, splitByRanges } from './search'
 import { describeEvent, isUnreviewed, toggleNoteDone } from './storage'
 import type { CardOfNote, LinkRole, Note } from './storage'
 import { noteTags } from './tags'
+import { NOTE_PRIORITY_LABELS } from './textLinks'
 import './NoteList.css'
 
 // Текст записи. При поиске найденное подсвечивается, а у длинной записи виден кусок вокруг него.
@@ -117,6 +118,7 @@ export default function NoteList({
           future && !done ? 'is-future' : '',
           overdue ? 'is-overdue' : '',
           done ? 'is-done' : '',
+          note.color ? `note-color-${note.color}` : '',
         ]
           .filter(Boolean)
           .join(' ')
@@ -158,6 +160,17 @@ export default function NoteList({
               </div>
             </div>
             <div className="row-meta">
+              {note.pinned && (
+                <span className="pin-pill" title="Закреплено">
+                  📌
+                </span>
+              )}
+              {note.priority && note.priority !== 'normal' && (
+                <span className={`priority-pill ${note.priority}`}>
+                  {note.priority === 'high' ? '! ' : ''}
+                  {NOTE_PRIORITY_LABELS[note.priority]}
+                </span>
+              )}
               {isUnreviewed(note) && (
                 <span className="unreviewed-dot" title="Не разобрано" aria-label="Не разобрано" />
               )}

@@ -4,7 +4,16 @@ import { db, getDeviceId } from './db'
 import { advanceRepeatEvent, isValidEvent } from './fuzzyTime'
 import { eventAt } from './time'
 import { extractTags, USER_TAG_IGNORED } from '../tags'
-import type { ChecklistItem, ListOptions, Note, NoteKind, NotePatch, RepeatRule } from './types'
+import type {
+  ChecklistItem,
+  ListOptions,
+  Note,
+  NoteColor,
+  NoteKind,
+  NotePatch,
+  NotePriority,
+  RepeatRule,
+} from './types'
 
 function cleanText(text: string): string {
   const value = text.trim()
@@ -19,6 +28,9 @@ export interface CreateNoteOptions {
   checklist?: ChecklistItem[]
   repeat?: RepeatRule | null
   remindMinutes?: number | null
+  pinned?: boolean
+  priority?: NotePriority
+  color?: NoteColor | null
   tagIds?: string[]
   markReviewed?: boolean
 }
@@ -48,6 +60,9 @@ export async function createNote(
     ...(options?.remindMinutes !== undefined && options.remindMinutes !== null
       ? { remindMinutes: options.remindMinutes }
       : {}),
+    ...(options?.pinned ? { pinned: true } : {}),
+    ...(options?.priority && options.priority !== 'normal' ? { priority: options.priority } : {}),
+    ...(options?.color ? { color: options.color } : {}),
     event: event ?? eventAt(new Date(now)),
     timeIsAuto: event === undefined,
     reviewedAt: options?.markReviewed ? now : null,
@@ -132,6 +147,11 @@ export async function updateNote(id: string, patch: NotePatch): Promise<Note | u
     ...(patch.doneAt !== undefined && { doneAt: patch.doneAt }),
     ...(patch.repeat !== undefined && { repeat: patch.repeat }),
     ...(patch.remindMinutes !== undefined && { remindMinutes: patch.remindMinutes }),
+    ...(patch.pinned !== undefined && { pinned: patch.pinned ? true : undefined }),
+    ...(patch.priority !== undefined && {
+      priority: patch.priority === 'normal' ? undefined : patch.priority,
+    }),
+    ...(patch.color !== undefined && { color: patch.color }),
     ...(patch.checklist !== undefined && {
       checklist: patch.checklist
         .filter((item) => item.text.trim() !== '')
@@ -178,6 +198,8 @@ export async function toggleNoteDone(id: string): Promise<Note | undefined> {
         ...(current.remindMinutes !== undefined && current.remindMinutes !== null
           ? { remindMinutes: current.remindMinutes }
           : {}),
+        ...(current.priority ? { priority: current.priority } : {}),
+        ...(current.color ? { color: current.color } : {}),
         event: nextEvent,
         timeIsAuto: false,
         reviewedAt: current.reviewedAt !== null ? now : null,

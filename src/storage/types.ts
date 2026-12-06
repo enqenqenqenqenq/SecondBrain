@@ -6,6 +6,10 @@ export type NoteKind = 'note' | 'event' | 'task' | 'agreement'
 
 export type RepeatRule = 'daily' | 'weekly' | 'monthly' | 'yearly'
 
+export type NotePriority = 'low' | 'normal' | 'high'
+
+export type NoteColor = 'blue' | 'green' | 'amber' | 'red' | 'violet'
+
 export interface ChecklistItem {
   id: string
   text: string
@@ -28,6 +32,9 @@ export interface Note {
   checklist?: ChecklistItem[]
   repeat?: RepeatRule | null
   remindMinutes?: number | null
+  pinned?: boolean
+  priority?: NotePriority
+  color?: NoteColor | null
   event: EventTime
   timeIsAuto: boolean
   reviewedAt: number | null
@@ -49,6 +56,9 @@ export interface NotePatch {
   checklist?: ChecklistItem[]
   repeat?: RepeatRule | null
   remindMinutes?: number | null
+  pinned?: boolean
+  priority?: NotePriority
+  color?: NoteColor | null
   event?: EventTime
   tagIds?: string[]
   reviewedAt?: number | null
@@ -80,6 +90,7 @@ export interface Card {
   birthday: Birthday | null
   facts: Fact[]
   address: string
+  pinned?: boolean
   mergedInto: string | null
   createdAt: number
   updatedAt: number
@@ -106,6 +117,7 @@ export interface CardPatch {
   birthday?: Birthday | null
   facts?: Fact[]
   address?: string
+  pinned?: boolean
 }
 
 // with значит «был со мной», mentioned значит «упомянут». Для места роли нет

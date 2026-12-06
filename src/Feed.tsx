@@ -522,6 +522,7 @@ export default function Feed() {
                 <option value="newest">Сначала новые</option>
                 <option value="oldest">Сначала старые</option>
                 <option value="updated">По изменению</option>
+                <option value="priority">По важности и сроку</option>
               </select>
               {activeCount >= 2 && (
                 <button type="button" className="count-reset" onClick={resetAllFilters}>

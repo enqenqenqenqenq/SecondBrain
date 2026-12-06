@@ -13,8 +13,16 @@ import { withUnit } from './plural'
 import PrintReportModal from './PrintReportModal'
 import { prefillQuickEntry } from './quickEntryPrefill'
 import { foldedFor, matches, parseQuery } from './search'
-import { deleteCard, describeEvent, mergeCards, toggleNoteDone, watchCard } from './storage'
+import {
+  deleteCard,
+  describeEvent,
+  mergeCards,
+  toggleNoteDone,
+  updateCard,
+  watchCard,
+} from './storage'
 import type { Card, LinkRole } from './storage'
+import { factHref, mapsHref } from './textLinks'
 import { useCardFeed, useCards, useRelatedCards } from './useCards'
 import { useNow } from './useNow'
 import './NoteCard.css'
@@ -136,6 +144,13 @@ export default function CardPage({ id }: { id: string }) {
         </button>
         <button
           type="button"
+          className={card.pinned ? 'card-action primary' : 'card-action'}
+          onClick={() => void updateCard(card.id, { pinned: !card.pinned })}
+        >
+          {card.pinned ? '★ В избранном' : '☆ Закрепить'}
+        </button>
+        <button
+          type="button"
           className="card-action"
           onClick={() => {
             const md = exportContactMarkdown(card, feed ?? [], related ?? [], now)
@@ -164,12 +179,28 @@ export default function CardPage({ id }: { id: string }) {
 
       {details.length > 0 && (
         <dl className="details">
-          {details.map(([label, value], i) => (
-            <div key={`${i}-${label}`}>
-              <dt>{label}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
+          {details.map(([label, value], i) => {
+            const href = label === 'Адрес' ? mapsHref(value) : factHref(label, value)
+            return (
+              <div key={`${i}-${label}`}>
+                <dt>{label}</dt>
+                <dd>
+                  {href ? (
+                    <a
+                      className="note-inline-link"
+                      href={href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {value}
+                    </a>
+                  ) : (
+                    value
+                  )}
+                </dd>
+              </div>
+            )
+          })}
         </dl>
       )}
 
@@ -215,6 +246,16 @@ export default function CardPage({ id }: { id: string }) {
                   {summary.lastPlace.card.name}
                 </a>
                 <span className="summary-label">последнее место</span>
+              </div>
+            )}
+            {summary.firstEvent && (
+              <div className="summary-stat">
+                <span className="summary-value">{describeEvent(summary.firstEvent, now)}</span>
+                <span className="summary-label">
+                  {summary.daysSinceFirst !== null && summary.daysSinceFirst > 0
+                    ? `первое событие (${withUnit(summary.daysSinceFirst, DAYS)})`
+                    : 'первое событие'}
+                </span>
               </div>
             )}
           </div>

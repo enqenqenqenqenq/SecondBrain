@@ -2,7 +2,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { upcomingBirthdays } from './birthdays'
 import { EMPTY_COPY, SCREEN_TITLES } from './copy'
 import TopBar from './TopBar'
-import { avatarHue, cardInitials, dossierOverview, longTimeNoSee, sortCards } from './cardAnalytics'
+import {
+  avatarHue,
+  cardInitials,
+  dossierOverview,
+  findDuplicateCards,
+  longTimeNoSee,
+  sortCards,
+} from './cardAnalytics'
 import type { DossierSort } from './cardAnalytics'
 import { matchCards } from './cardSearch'
 import NewCardSheet from './NewCardSheet'
@@ -85,6 +92,10 @@ export default function DossierList() {
   const overview = useMemo(
     () => (cards && stats && notes ? dossierOverview(cards, stats, notes) : null),
     [cards, stats, notes],
+  )
+  const duplicates = useMemo(
+    () => (cards ? findDuplicateCards(cards).filter((d) => d.a.kind === kind) : []),
+    [cards, kind],
   )
 
   function changeKind(value: CardKind) {
@@ -239,6 +250,22 @@ export default function DossierList() {
         </section>
       )}
 
+      {duplicates.length > 0 && !query.trim() && (
+        <details className="dossier-overview dossier-dupes">
+          <summary>Возможные дубли · {duplicates.length}</summary>
+          <ul className="dupes-list">
+            {duplicates.slice(0, 6).map((d) => (
+              <li key={`${d.a.id}-${d.b.id}`} className="dupe-row">
+                <a href={`#/card/${encodeURIComponent(d.a.id)}`}>{d.a.name}</a>
+                <span>и</span>
+                <a href={`#/card/${encodeURIComponent(d.b.id)}`}>{d.b.name}</a>
+                <span className="dupe-reason">({d.reason})</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
       <ul className="dossier-list">
         {shown?.map((card) => (
           <li key={card.id}>
@@ -267,7 +294,10 @@ export default function DossierList() {
                 </span>
               )}
               <span className="dossier-row-main">
-                <span className="dossier-row-name">{card.name}</span>
+                <span className="dossier-row-name">
+                  {card.pinned ? '★ ' : ''}
+                  {card.name}
+                </span>
                 <span className="dossier-row-sub">{sub(card)}</span>
               </span>
               {card.birthday && (

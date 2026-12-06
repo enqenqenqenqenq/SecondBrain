@@ -64,7 +64,10 @@ describe('импорт контактов vCard (.vcf)', () => {
     expect(contacts[0].name).toBe('Иван Петров')
     expect(contacts[0].aliases).toEqual(['Ваня'])
     expect(contacts[0].birthday).toEqual({ year: 1998, month: 4, day: 15 })
-    expect(contacts[0].facts).toEqual([{ label: 'Телефон', value: '+7 999 123-45-67' }])
-    expect(contacts[0].address).toBe('ул. Ленина 5, Москва')
+    expect(contacts[0].facts).toEqual([
+      { label: 'Телефон', value: '+7 999 123-45-67' },
+      { label: 'Адрес', value: 'ул. Ленина 5, Москва' },
+    ])
+    expect(contacts[0].address).toBe('')
   })
 })

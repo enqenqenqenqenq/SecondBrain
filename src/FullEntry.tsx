@@ -1,6 +1,16 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import CardPicker from './CardPicker'
 import { takeComposePrefill } from './composePrefill'
+import {
+  BUILTIN_TEMPLATES,
+  clearComposeDraft,
+  deleteCustomTemplate,
+  getCustomTemplates,
+  readComposeDraft,
+  saveCustomTemplate,
+  writeComposeDraft,
+} from './composeTemplates'
+import type { ComposeTemplate } from './composeTemplates'
 import { ROLE_LABELS_LOWER } from './copy'
 import { buildCompletion, pruneMentions } from './mentions'
 import type { Picked } from './mentions'
@@ -9,7 +19,16 @@ import { isApproximate } from './noteFormat'
 import { NOTE_KIND_LABELS } from './planning'
 import { REMIND_OPTIONS, REPEAT_LABELS } from './reminders'
 import { completeNote, createNote, dayEvent, describeEvent, eventAt } from './storage'
-import type { ChecklistItem, EventTime, LinkRole, NoteKind, RepeatRule } from './storage'
+import type {
+  ChecklistItem,
+  EventTime,
+  LinkRole,
+  NoteColor,
+  NoteKind,
+  NotePriority,
+  RepeatRule,
+} from './storage'
+import { NOTE_COLOR_OPTIONS, NOTE_PRIORITY_LABELS } from './textLinks'
 import { parseTimeFromText } from './timeFromText'
 import TimeSheet from './TimeSheet'
 import TopBar from './TopBar'
@@ -26,20 +45,84 @@ const nextRole = (role: LinkRole | null): LinkRole | null =>
 
 export default function FullEntry() {
   const [initial] = useState(() => takeComposePrefill())
-  const [kind, setKind] = useState<NoteKind>(initial?.kind ?? 'note')
-  const [title, setTitle] = useState(initial?.title ?? '')
-  const [text, setText] = useState(initial?.text ?? '')
+  const [savedDraft] = useState(() => (initial ? null : readComposeDraft()))
+  const [kind, setKind] = useState<NoteKind>(initial?.kind ?? savedDraft?.kind ?? 'note')
+  const [title, setTitle] = useState(initial?.title ?? savedDraft?.title ?? '')
+  const [text, setText] = useState(initial?.text ?? savedDraft?.text ?? '')
   const [picked, setPicked] = useState<Picked[]>(initial?.picked ?? [])
   const [manualEvent, setManualEvent] = useState<EventTime | null>(initial?.event ?? null)
   const [dismissedKey, setDismissedKey] = useState<string | null>(null)
   const [timeOpen, setTimeOpen] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
-  const [checklist, setChecklist] = useState<ChecklistItem[]>([])
+  const [checklist, setChecklist] = useState<ChecklistItem[]>(savedDraft?.checklist ?? [])
   const [newCheckText, setNewCheckText] = useState('')
-  const [repeat, setRepeat] = useState<RepeatRule | null>(null)
-  const [remindMinutes, setRemindMinutes] = useState<number | null>(null)
+  const [repeat, setRepeat] = useState<RepeatRule | null>(savedDraft?.repeat ?? null)
+  const [remindMinutes, setRemindMinutes] = useState<number | null>(
+    savedDraft?.remindMinutes ?? null,
+  )
+  const [priority, setPriority] = useState<NotePriority>(savedDraft?.priority ?? 'normal')
+  const [color, setColor] = useState<NoteColor | null>(savedDraft?.color ?? null)
+  const [customTemplates, setCustomTemplates] = useState<ComposeTemplate[]>(getCustomTemplates)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(false)
+
+  useEffect(() => {
+    writeComposeDraft({
+      kind,
+      title,
+      text,
+      priority,
+      color,
+      checklist,
+      repeat,
+      remindMinutes,
+    })
+  }, [kind, title, text, priority, color, checklist, repeat, remindMinutes])
+
+  function applyTemplate(tpl: ComposeTemplate) {
+    setKind(tpl.kind)
+    setTitle(tpl.title ?? '')
+    setText(tpl.text)
+    if (tpl.priority) setPriority(tpl.priority)
+    if (tpl.color !== undefined) setColor(tpl.color)
+    if (tpl.remindMinutes !== undefined) setRemindMinutes(tpl.remindMinutes)
+    if (tpl.checklist) {
+      setChecklist(
+        tpl.checklist.map((item) => ({ id: crypto.randomUUID(), text: item, done: false })),
+      )
+    }
+  }
+
+  function saveCurrentAsTemplate() {
+    const cleanText = text.trim() || title.trim()
+    if (!cleanText) return
+    const label = (title.trim() || cleanText).slice(0, 26)
+    setCustomTemplates(
+      saveCustomTemplate({
+        label,
+        kind,
+        title: title.trim() || undefined,
+        text: cleanText,
+        priority,
+        color,
+        checklist: checklist.map((c) => c.text),
+        remindMinutes,
+      }),
+    )
+  }
+
+  function resetDraft() {
+    clearComposeDraft()
+    setKind('note')
+    setTitle('')
+    setText('')
+    setPriority('normal')
+    setColor(null)
+    setChecklist([])
+    setRepeat(null)
+    setRemindMinutes(null)
+    setManualEvent(null)
+  }
 
   const cards = useCards()
   const { notes: allNotes } = useNotes()
@@ -108,6 +191,8 @@ export default function FullEntry() {
       const note = await createNote(cleanBody, isCustomTime ? activeEvent : undefined, {
         title: title.trim() || undefined,
         kind,
+        priority,
+        color,
         checklist: checklist.filter((i) => i.text.trim() !== ''),
         repeat,
         remindMinutes,
@@ -116,6 +201,7 @@ export default function FullEntry() {
       if (allLinked.length > 0) {
         await completeNote(note.id, buildCompletion([], allLinked))
       }
+      clearComposeDraft()
       window.location.hash = '#/feed'
     } catch {
       setError(true)
@@ -133,6 +219,36 @@ export default function FullEntry() {
           </a>
         }
       />
+
+      <div className="full-templates" role="group" aria-label="Шаблоны записи">
+        {[...BUILTIN_TEMPLATES, ...customTemplates].map((tpl) => (
+          <span key={tpl.id} className="full-tpl-group">
+            <button type="button" className="full-tpl-btn" onClick={() => applyTemplate(tpl)}>
+              {tpl.label}
+            </button>
+            {!tpl.builtin && (
+              <button
+                type="button"
+                className="full-tpl-del"
+                aria-label={`Удалить шаблон ${tpl.label}`}
+                onClick={() => setCustomTemplates(deleteCustomTemplate(tpl.id))}
+              >
+                ×
+              </button>
+            )}
+          </span>
+        ))}
+        {(text.trim() || title.trim()) && (
+          <>
+            <button type="button" className="full-tpl-save" onClick={saveCurrentAsTemplate}>
+              + Шаблон
+            </button>
+            <button type="button" className="full-tpl-save" onClick={resetDraft}>
+              Очистить
+            </button>
+          </>
+        )}
+      </div>
 
       <div className="full-kinds" role="group" aria-label="Тип записи">
         {KINDS.map((k) => (
@@ -280,6 +396,35 @@ export default function FullEntry() {
               ))}
             </select>
           </label>
+        </div>
+
+        <div className="full-priority-row">
+          <div className="full-priority-group" role="group" aria-label="Приоритет">
+            {(['normal', 'high', 'low'] as const).map((p) => (
+              <button
+                key={p}
+                type="button"
+                className="full-tag-chip"
+                aria-pressed={priority === p}
+                onClick={() => setPriority(p)}
+              >
+                {NOTE_PRIORITY_LABELS[p]}
+              </button>
+            ))}
+          </div>
+          <div className="full-color-dots" role="group" aria-label="Цветная метка">
+            {NOTE_COLOR_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                className="full-color-dot"
+                aria-label={opt.label}
+                aria-pressed={color === opt.value}
+                style={{ backgroundColor: opt.hex }}
+                onClick={() => setColor(color === opt.value ? null : opt.value)}
+              />
+            ))}
+          </div>
         </div>
       </section>
 

@@ -250,7 +250,6 @@ export function parseVcard(vcfText: string): ImportedContactDraft[] {
     let nFallback = ''
     const aliases: string[] = []
     let birthday: Birthday | null = null
-    let address = ''
     let description = ''
     const facts: Fact[] = []
 
@@ -290,12 +289,13 @@ export function parseVcard(vcfText: string): ImportedContactDraft[] {
         facts.push({ label: 'Должность', value })
       } else if (prop === 'URL') {
         facts.push({ label: 'Ссылка', value })
-      } else if (prop === 'ADR' && !address) {
-        address = value
+      } else if (prop === 'ADR') {
+        const addr = value
           .split(';')
           .map((s) => s.trim())
           .filter(Boolean)
           .join(', ')
+        if (addr) facts.push({ label: 'Адрес', value: addr })
       } else if (prop === 'NOTE' && !description) {
         description = value
       }
@@ -309,7 +309,7 @@ export function parseVcard(vcfText: string): ImportedContactDraft[] {
       aliases,
       description,
       birthday,
-      address,
+      address: '',
       facts,
     })
   }

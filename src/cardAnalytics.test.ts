@@ -5,6 +5,7 @@ import {
   cardInitials,
   daysSinceEvent,
   dossierOverview,
+  findDuplicateCards,
   longTimeNoSee,
   monthlyActivity,
   sortCards,
@@ -78,6 +79,8 @@ describe('buildCardSummary', () => {
     expect(summary.mentionedCount).toBe(1)
     expect(summary.daysSinceLast).toBe(35)
     expect(summary.lastPlace?.card.id).toBe('p2')
+    expect(summary.firstEvent?.from).toBe('2026-09-01T00:00')
+    expect(summary.daysSinceFirst).toBe(96)
     expect(summary.recentTopics.map((t) => t.id)).toEqual(['n1', 'n2', 'n3'])
   })
 
@@ -102,6 +105,8 @@ describe('buildCardSummary', () => {
       mentionedCount: 0,
       lastEvent: null,
       daysSinceLast: null,
+      firstEvent: null,
+      daysSinceFirst: null,
       lastPlace: null,
       recentTopics: [],
     })
@@ -243,5 +248,21 @@ describe('sortCards и аватары', () => {
     expect(overview.reviewedPercent).toBe(50)
     expect(overview.topPeople[0].card.id).toBe('a')
     expect(overview.topPlaces[0].card.id).toBe('p')
+  })
+
+  it('поднимает избранные карточки вверх и находит возможные дубли', () => {
+    const p1 = { ...mkCard('1', 'Иван', 'person'), aliases: ['Ваня'] }
+    const p2 = { ...mkCard('2', 'Иван', 'person'), pinned: true }
+    const p3 = mkCard('3', 'Ваня', 'person')
+    const p4 = mkCard('4', 'Анна', 'person')
+    const p5 = mkCard('5', 'Аняа', 'person')
+
+    expect(sortCards([p1, p2], null, 'alpha').map((c) => c.id)).toEqual(['2', '1'])
+    const dupes = findDuplicateCards([p1, p2, p3, p4, p5])
+    expect(dupes.map((d) => d.reason)).toEqual([
+      'Одинаковое имя',
+      'Совпадает с псевдонимом',
+      'Похожее написание',
+    ])
   })
 })

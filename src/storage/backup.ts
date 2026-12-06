@@ -4,7 +4,17 @@ import { isValidBirthday } from './cards'
 import { isValidEvent } from './fuzzyTime'
 import { idFromKey } from './ids'
 import { MONTHS_OF, describeEvent, eventAt } from './time'
-import type { Card, ChecklistItem, Fact, Link, Note, NoteKind, RepeatRule } from './types'
+import type {
+  Card,
+  ChecklistItem,
+  Fact,
+  Link,
+  Note,
+  NoteColor,
+  NoteKind,
+  NotePriority,
+  RepeatRule,
+} from './types'
 
 // Копия данных: обычный файл JSON, который открывается любым редактором, и текстовый вариант для чтения.
 // Файл не зашифрован, это сделано намеренно: копия нужна, чтобы данные нельзя было потерять вместе с приложением.
@@ -175,6 +185,8 @@ function common(o: Raw, allowDeleted = false) {
 
 const VALID_KINDS = new Set<NoteKind>(['note', 'event', 'task', 'agreement'])
 const VALID_REPEATS = new Set<RepeatRule>(['daily', 'weekly', 'monthly', 'yearly'])
+const VALID_PRIORITIES = new Set<NotePriority>(['low', 'normal', 'high'])
+const VALID_COLORS = new Set<NoteColor>(['blue', 'green', 'amber', 'red', 'violet'])
 
 function toChecklist(v: unknown): ChecklistItem[] | null {
   if (!Array.isArray(v) || v.length > 500) return null
@@ -202,6 +214,11 @@ function toNote(o: Raw, allowDeleted = false): Note | null {
   if (o.repeat !== undefined && o.repeat !== null && !VALID_REPEATS.has(o.repeat as RepeatRule)) {
     return null
   }
+  if (o.pinned !== undefined && typeof o.pinned !== 'boolean') return null
+  if (o.priority !== undefined && !VALID_PRIORITIES.has(o.priority as NotePriority)) return null
+  if (o.color !== undefined && o.color !== null && !VALID_COLORS.has(o.color as NoteColor)) {
+    return null
+  }
   if (
     o.remindMinutes !== undefined &&
     o.remindMinutes !== null &&
@@ -224,6 +241,9 @@ function toNote(o: Raw, allowDeleted = false): Note | null {
     ...(o.doneAt !== undefined && { doneAt: o.doneAt as number | null }),
     ...(o.repeat !== undefined && { repeat: o.repeat as RepeatRule | null }),
     ...(o.remindMinutes !== undefined && { remindMinutes: o.remindMinutes as number | null }),
+    ...(o.pinned ? { pinned: true } : {}),
+    ...(o.priority && o.priority !== 'normal' ? { priority: o.priority as NotePriority } : {}),
+    ...(o.color ? { color: o.color as NoteColor } : {}),
     ...(checklist && { checklist }),
     event: { precision: e.precision, from: e.from, to: e.to },
     timeIsAuto: o.timeIsAuto,
@@ -263,6 +283,7 @@ function toCard(o: Raw, allowDeleted = false): Card | null {
   }
   if (o.kind === 'place' && (birthday !== null || facts.length > 0)) return null
   if (o.kind === 'person' && o.address !== '') return null
+  if (o.pinned !== undefined && typeof o.pinned !== 'boolean') return null
   return {
     ...base,
     kind: o.kind,
@@ -272,6 +293,7 @@ function toCard(o: Raw, allowDeleted = false): Card | null {
     birthday,
     facts,
     address: o.address,
+    ...(o.pinned ? { pinned: true } : {}),
     mergedInto: o.mergedInto,
   }
 }

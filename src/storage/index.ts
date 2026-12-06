@@ -90,6 +90,8 @@ export { seedNotes, removeSeededNotes, generateNotes, seedDemoExamples, SEED_TAG
 export type {
   Note,
   NoteKind,
+  NotePriority,
+  NoteColor,
   RepeatRule,
   NotePatch,
   ChecklistItem,

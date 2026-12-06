@@ -1,4 +1,5 @@
 import { overlaps } from './feedFilters'
+import { fold } from './search'
 import { isUnreviewed, monthEvent } from './storage'
 import type { Card, CardFeedEntry, CardStats, EventTime, Note, RelatedCard } from './storage'
 
@@ -42,6 +43,8 @@ export interface CardSummary {
   mentionedCount: number
   lastEvent: EventTime | null
   daysSinceLast: number | null
+  firstEvent: EventTime | null
+  daysSinceFirst: number | null
   lastPlace: RelatedCard | null
   recentTopics: RecentTopic[]
 }
@@ -66,6 +69,13 @@ export function buildCardSummary(
   }
   const lastEvent = feed[0]?.note.event ?? null
   const daysSinceLast = lastEvent ? daysSinceEvent(lastEvent, now) : null
+  let firstEvent: EventTime | null = null
+  for (const entry of feed) {
+    if (!firstEvent || entry.note.event.from < firstEvent.from) {
+      firstEvent = entry.note.event
+    }
+  }
+  const daysSinceFirst = firstEvent ? daysSinceEvent(firstEvent, now) : null
 
   let lastPlace: RelatedCard | null = null
   for (const r of related) {
@@ -87,6 +97,8 @@ export function buildCardSummary(
     mentionedCount,
     lastEvent,
     daysSinceLast,
+    firstEvent,
+    daysSinceFirst,
     lastPlace,
     recentTopics,
   }
@@ -159,33 +171,93 @@ export function sortCards(
   stats: Map<string, CardStats> | null,
   mode: DossierSort,
 ): Card[] {
-  const copy = [...cards]
-  if (mode === 'alpha' || !stats) {
-    return copy.sort((a, b) => byName(a.name, b.name))
-  }
-  if (mode === 'freq') {
-    return copy.sort(
-      (a, b) =>
-        (stats.get(b.id)?.count ?? 0) - (stats.get(a.id)?.count ?? 0) || byName(a.name, b.name),
-    )
-  }
-  if (mode === 'recent') {
-    return copy.sort((a, b) => {
+  const compareMode = (a: Card, b: Card): number => {
+    if (mode === 'alpha' || !stats) {
+      return byName(a.name, b.name)
+    }
+    if (mode === 'freq') {
+      return (stats.get(b.id)?.count ?? 0) - (stats.get(a.id)?.count ?? 0) || byName(a.name, b.name)
+    }
+    if (mode === 'recent') {
       const af = stats.get(a.id)?.last?.from ?? ''
       const bf = stats.get(b.id)?.last?.from ?? ''
       if (af !== bf) return af < bf ? 1 : -1
       return byName(a.name, b.name)
-    })
-  }
-  // stale: сначала те, у кого были записи, но давно (меньше last.from при непустом last.from)
-  return copy.sort((a, b) => {
+    }
+    // stale: сначала те, у кого были записи, но давно
     const af = stats.get(a.id)?.last?.from ?? null
     const bf = stats.get(b.id)?.last?.from ?? null
     if (af && bf) return af === bf ? byName(a.name, b.name) : af < bf ? -1 : 1
     if (af) return -1
     if (bf) return 1
     return byName(a.name, b.name)
+  }
+
+  return [...cards].sort((a, b) => {
+    const pinDiff = (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)
+    if (pinDiff !== 0) return pinDiff
+    return compareMode(a, b)
   })
+}
+
+function editDistanceAtMostOne(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false
+  let i = 0
+  let j = 0
+  let edits = 0
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      i++
+      j++
+    } else {
+      edits++
+      if (edits > 1) return false
+      if (a.length > b.length) i++
+      else if (b.length > a.length) j++
+      else {
+        i++
+        j++
+      }
+    }
+  }
+  if (i < a.length || j < b.length) edits++
+  return edits <= 1
+}
+
+export interface CardDuplicate {
+  a: Card
+  b: Card
+  reason: string
+}
+
+// Детерминированный поиск возможных дублей карточек по совпадению имени, псевдонима или опечатки в 1 букву
+export function findDuplicateCards(cards: Card[]): CardDuplicate[] {
+  const live = cards.filter((c) => c.deletedAt === null)
+  const out: CardDuplicate[] = []
+  for (let i = 0; i < live.length; i++) {
+    for (let j = i + 1; j < live.length; j++) {
+      const a = live[i]
+      const b = live[j]
+      if (a.kind !== b.kind) continue
+      const na = fold(a.name).trim()
+      const nb = fold(b.name).trim()
+      if (!na || !nb) continue
+      if (na === nb) {
+        out.push({ a, b, reason: 'Одинаковое имя' })
+        continue
+      }
+      const aAliases = new Set(a.aliases.map((x) => fold(x).trim()).filter(Boolean))
+      const bAliases = new Set(b.aliases.map((x) => fold(x).trim()).filter(Boolean))
+      if (aAliases.has(nb) || bAliases.has(na)) {
+        out.push({ a, b, reason: 'Совпадает с псевдонимом' })
+        continue
+      }
+      if (na.length >= 4 && nb.length >= 4 && editDistanceAtMostOne(na, nb)) {
+        out.push({ a, b, reason: 'Похожее написание' })
+      }
+    }
+  }
+  return out
 }
 
 export function cardInitials(name: string): string {

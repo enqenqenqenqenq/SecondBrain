@@ -230,3 +230,88 @@ button.full-tag-chip {
   background: var(--accent);
   border-color: var(--accent);
 }
+
+.full-templates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.full-tpl-group {
+  display: inline-flex;
+  align-items: center;
+}
+
+.full-tpl-btn,
+.full-tpl-del,
+.full-tpl-save {
+  height: 28px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-h);
+  cursor: pointer;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.full-tpl-btn:has(+ .full-tpl-del) {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.full-tpl-del {
+  padding: 0 8px;
+  border-left: none;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.full-tpl-save {
+  color: var(--accent);
+  background: transparent;
+}
+
+.full-priority-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.full-priority-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.full-priority-group .full-tag-chip[aria-pressed='true'] {
+  color: var(--accent-contrast);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.full-color-dots {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.full-color-dot {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  cursor: pointer;
+  border: 2px solid transparent;
+  border-radius: 50%;
+}
+
+.full-color-dot[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 4px var(--text-h);
+}

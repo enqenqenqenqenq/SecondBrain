@@ -14,6 +14,7 @@ import { isNoteDone, isOverdueTask, isTaskLike, NOTE_KIND_LABELS, postponeEvent 
 import {
   completeNote,
   createCard,
+  createNote,
   describeEvent,
   eventAt,
   linkNote,
@@ -28,8 +29,17 @@ import {
   watchConflictCopies,
   watchNote,
 } from './storage'
-import type { CardOfNote, ConflictChoice, EventTime, Note, NoteKind } from './storage'
+import type {
+  CardOfNote,
+  ConflictChoice,
+  EventTime,
+  Note,
+  NoteColor,
+  NoteKind,
+  NotePriority,
+} from './storage'
 import { collectAllTags, noteTags } from './tags'
+import { NOTE_COLOR_OPTIONS, NOTE_PRIORITY_LABELS, splitTextUrls } from './textLinks'
 import TimeSheet from './TimeSheet'
 import { useCards } from './useCards'
 import { useNotes } from './useNotes'
@@ -80,6 +90,8 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
   const [mergedDraft, setMergedDraft] = useState('')
   const [pickerOpen, setPickerOpen] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [subtaskDraft, setSubtaskDraft] = useState('')
+  const [duplicating, setDuplicating] = useState(false)
   const cards = useCards()
   const { notes: allNotes } = useNotes()
   const allTags = useMemo(() => collectAllTags(allNotes ?? []).map((t) => t.tag), [allNotes])
@@ -162,6 +174,46 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
       await navigator.share?.({ text: value })
     } catch {
       // пользователь отменил меню «Поделиться»
+    }
+  }
+
+  async function duplicateCurrentNote(current: Note) {
+    if (duplicating) return
+    setDuplicating(true)
+    try {
+      const copy = await createNote(current.text, current.event, {
+        title: current.title ? `${current.title} (копия)` : undefined,
+        kind: current.kind,
+        checklist: current.checklist?.map((c) => ({ ...c, id: crypto.randomUUID(), done: false })),
+        repeat: current.repeat ?? null,
+        remindMinutes: current.remindMinutes ?? null,
+        priority: current.priority,
+        color: current.color ?? null,
+        markReviewed: current.reviewedAt !== null,
+      })
+      for (const entry of linked) {
+        await linkNote(copy.id, entry.card.id, entry.role)
+      }
+      window.location.hash = `#/note/${encodeURIComponent(copy.id)}`
+    } catch {
+      setError(true)
+    } finally {
+      setDuplicating(false)
+    }
+  }
+
+  async function addSubtask(current: Note) {
+    const clean = subtaskDraft.trim()
+    if (!clean) return
+    const next = [
+      ...(current.checklist ?? []),
+      { id: crypto.randomUUID(), text: clean, done: false },
+    ]
+    setSubtaskDraft('')
+    try {
+      await updateNote(current.id, { checklist: next })
+    } catch {
+      setError(true)
     }
   }
 
@@ -395,7 +447,21 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
               {part.text}
             </a>
           ) : (
-            part.text
+            splitTextUrls(part.text).map((seg, j) =>
+              seg.href ? (
+                <a
+                  key={`${i}-${j}`}
+                  className="note-inline-link"
+                  href={seg.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {seg.text}
+                </a>
+              ) : (
+                seg.text
+              ),
+            )
           ),
         )}
       </p>
@@ -437,29 +503,106 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
         </div>
       )}
 
-      {note.checklist && note.checklist.length > 0 && (
-        <section className="note-checklist" aria-label="Чек-лист">
-          <p className="hint">
-            Чек-лист: {note.checklist.filter((c) => c.done).length} из {note.checklist.length}
-          </p>
-          <ul>
-            {note.checklist.map((item) => (
-              <li key={item.id}>
-                <label className={item.done ? 'note-check-item done' : 'note-check-item'}>
-                  <input
-                    type="checkbox"
-                    checked={item.done}
-                    onChange={() => void toggleChecklistItem(note.id, item.id)}
-                  />
-                  <span>{item.text}</span>
-                </label>
-              </li>
-            ))}
-          </ul>
+      {(isTaskLike(note) || (note.checklist && note.checklist.length > 0)) && (
+        <section className="note-checklist" aria-label="Подзадачи">
+          {note.checklist && note.checklist.length > 0 && (
+            <>
+              <p className="hint">
+                Подзадачи: {note.checklist.filter((c) => c.done).length} из {note.checklist.length}
+              </p>
+              <div className="check-progress" aria-hidden="true">
+                <div
+                  className="check-progress-fill"
+                  style={{
+                    width: `${Math.round((note.checklist.filter((c) => c.done).length / note.checklist.length) * 100)}%`,
+                  }}
+                />
+              </div>
+              <ul>
+                {note.checklist.map((item) => (
+                  <li key={item.id}>
+                    <label className={item.done ? 'note-check-item done' : 'note-check-item'}>
+                      <input
+                        type="checkbox"
+                        checked={item.done}
+                        onChange={() => void toggleChecklistItem(note.id, item.id)}
+                      />
+                      <span>{item.text}</span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <form
+            className="note-subtask-form"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void addSubtask(note)
+            }}
+          >
+            <input
+              type="text"
+              className="note-subtask-input"
+              placeholder="Добавить подзадачу…"
+              value={subtaskDraft}
+              onChange={(e) => setSubtaskDraft(e.target.value)}
+            />
+            <button type="submit" className="note-tool" disabled={!subtaskDraft.trim()}>
+              + Шаг
+            </button>
+          </form>
         </section>
       )}
 
+      <div className="note-priority-bar">
+        <select
+          className="note-tool-select"
+          aria-label="Приоритет записи"
+          value={note.priority ?? 'normal'}
+          onChange={(e) => void updateNote(note.id, { priority: e.target.value as NotePriority })}
+        >
+          {(['normal', 'high', 'low'] as const).map((p) => (
+            <option key={p} value={p}>
+              Приоритет: {NOTE_PRIORITY_LABELS[p]}
+            </option>
+          ))}
+        </select>
+        <div className="note-color-dots" role="group" aria-label="Цветная метка">
+          {NOTE_COLOR_OPTIONS.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              className="note-color-dot"
+              aria-label={opt.label}
+              aria-pressed={note.color === opt.value}
+              style={{ backgroundColor: opt.hex }}
+              onClick={() =>
+                void updateNote(note.id, {
+                  color: note.color === opt.value ? null : (opt.value as NoteColor),
+                })
+              }
+            />
+          ))}
+        </div>
+      </div>
+
       <div className="note-tools">
+        <button
+          type="button"
+          className={note.pinned ? 'note-tool active' : 'note-tool'}
+          onClick={() => void updateNote(note.id, { pinned: !note.pinned })}
+        >
+          {note.pinned ? '📌 Закреплено' : '📌 Закрепить'}
+        </button>
+        <button
+          type="button"
+          className="note-tool"
+          disabled={duplicating}
+          onClick={() => void duplicateCurrentNote(note)}
+        >
+          Дублировать
+        </button>
         <button type="button" className="note-tool" onClick={() => void copyNoteText(note.text)}>
           {copied ? 'Скопировано ✓' : 'Скопировать'}
         </button>

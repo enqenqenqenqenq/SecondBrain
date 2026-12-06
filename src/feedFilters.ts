@@ -7,7 +7,7 @@ import type { EventTime, Note } from './storage'
 import { noteTags } from './tags'
 
 export type FeedScope = 'all' | 'past' | 'future' | 'tasks'
-export type FeedSort = 'newest' | 'oldest' | 'updated'
+export type FeedSort = 'newest' | 'oldest' | 'updated' | 'priority'
 
 // Поиск, фильтры и скролл ленты помнятся, пока приложение открыто
 export const feedSaved: {
@@ -131,14 +131,37 @@ export function filterNotes(
   )
 }
 
+const PRIORITY_WEIGHT = { high: 3, normal: 2, low: 1 } as const
+
 export function sortFeedNotes(notes: Note[], sort: FeedSort): Note[] {
-  if (sort === 'newest') return notes
-  const copy = [...notes]
-  if (sort === 'oldest') {
-    copy.sort((a, b) => a.event.from.localeCompare(b.event.from) || a.createdAt - b.createdAt)
-  } else {
-    copy.sort((a, b) => b.updatedAt - a.updatedAt)
+  const compareBySort = (a: Note, b: Note): number => {
+    if (sort === 'oldest') {
+      return a.event.from.localeCompare(b.event.from) || a.createdAt - b.createdAt
+    }
+    if (sort === 'updated') {
+      return b.updatedAt - a.updatedAt
+    }
+    if (sort === 'priority') {
+      const pa = PRIORITY_WEIGHT[a.priority ?? 'normal']
+      const pb = PRIORITY_WEIGHT[b.priority ?? 'normal']
+      if (pa !== pb) return pb - pa
+      const da = typeof a.doneAt === 'number' ? 1 : 0
+      const db = typeof b.doneAt === 'number' ? 1 : 0
+      if (da !== db) return da - db
+      return a.event.from.localeCompare(b.event.from)
+    }
+    return 0
   }
+
+  const hasPinned = notes.some((n) => n.pinned)
+  if (sort === 'newest' && !hasPinned) return notes
+
+  const copy = [...notes]
+  copy.sort((a, b) => {
+    const pinDiff = (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0)
+    if (pinDiff !== 0) return pinDiff
+    return compareBySort(a, b)
+  })
   return copy
 }
 

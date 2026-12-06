@@ -23,6 +23,7 @@ import { STRENGTH, describeError, lastAtText, statusText } from './sync/messages
 import { getSyncProvider, setSyncProvider, SYNC_PROVIDER_LABELS } from './sync/transport'
 import type { SyncProvider } from './sync/transport'
 import { loadWebDavConfig, saveWebDavConfig, WEBDAV_PRESETS } from './sync/webdav'
+import QrSyncSection from './QrSyncSection'
 import SyncIcon from './SyncIcon'
 import './SyncSection.css'
 
@@ -565,6 +566,19 @@ export default function SyncSection() {
           </form>
         </div>
       </details>
+
+      <QrSyncSection
+        webdavUrl={webdav.url}
+        webdavUser={webdav.username}
+        webdavFolder=""
+        onApplyWebdav={(cfg) => {
+          const updated = { ...webdav, url: cfg.url, username: cfg.user }
+          setWebdav(updated)
+          saveWebDavConfig(updated)
+          setProvider('webdav')
+          setSyncProvider('webdav')
+        }}
+      />
 
       <dialog
         ref={dialogRef}
