@@ -1,5 +1,5 @@
 import { fold } from './search'
-import { dayEvent, monthEvent, minuteEvent, seasonEvent, yearEvent } from './storage'
+import { dayEvent, daySpanEvent, monthEvent, minuteEvent, seasonEvent, yearEvent } from './storage'
 import type { EventTime, Season } from './storage'
 
 // Разбор времени из текста записи: «вчера в 14:30», «12 ноября», «прошлым летом», «в 2019 году».
@@ -114,9 +114,15 @@ function findTime(text: string): { hours: number; minutes: number } | null {
   if (!spoken) return null
   let hours = inRange(Number(spoken[1]), 0, 23)
   if (hours === null) return null
-  // «в 9 вечера» значит 21:00, а «в 9 утра» остаётся девятью
+  // «в 9 вечера» значит 21:00, а «в 9 утра» остаётся девятью.
+  // «В 12 ночи» это полночь, «в 3 ночи» остаётся тремя часами, «в 11 ночи» это 23:00.
   const part = spoken[2] ?? spoken[3]
-  if (part && part !== 'утра' && hours < 12) hours += 12
+  if (part === 'ночи') {
+    if (hours === 12) hours = 0
+    else if (hours >= 6 && hours < 12) hours += 12
+  } else if (part && part !== 'утра' && hours < 12) {
+    hours += 12
+  }
   return { hours, minutes: 0 }
 }
 
@@ -176,15 +182,62 @@ function findYearShift(text: string): number | null {
   return 0
 }
 
-// Точное число месяца: «12 ноября», «12 ноября 2019»
-function findDate(text: string): { year: number; month: number; day: number } | null {
+interface FoundDate {
+  year: number
+  month: number
+  day: number
+  // Найденный кусок текста, чтобы «15.03.2027» не приняли потом за время 15:03
+  raw: string
+}
+
+// Точное число месяца: «12 ноября», «12 ноября 2019», «15.03.2027»
+function findDate(text: string): FoundDate | null {
   const found = find(text, word(`(\\d{1,2})\\s+(${MONTHS_GENITIVE.join('|')})(?:\\s+(\\d{4}))?`))
-  if (!found) return null
-  return {
-    year: found[3] ? Number(found[3]) : 0,
-    month: MONTHS_GENITIVE.indexOf(found[2]) + 1,
-    day: Number(found[1]),
+  if (found) {
+    return {
+      year: found[3] ? Number(found[3]) : 0,
+      month: MONTHS_GENITIVE.indexOf(found[2]) + 1,
+      day: Number(found[1]),
+      raw: found[0],
+    }
   }
+  // Числами: «15.03.2027», «15.03.27». Без года «15.03» оставляем временем, если есть «в»
+  const dotted = find(
+    text,
+    '(?:^|[^\\d:.])(в\\s*)?(\\d{1,2})\\.(\\d{1,2})(?:\\.(\\d{4}|\\d{2}))?(?![\\d:])',
+  )
+  if (!dotted) return null
+  const day = inRange(Number(dotted[2]), 1, 31)
+  const month = inRange(Number(dotted[3]), 1, 12)
+  if (day === null || month === null) return null
+  if (!dotted[4] && dotted[1]) return null
+  const rawYear = dotted[4] ? Number(dotted[4]) : 0
+  return {
+    year: dotted[4] && dotted[4].length === 2 ? 2000 + rawYear : rawYear,
+    month,
+    day,
+    raw: dotted[0],
+  }
+}
+
+// Диапазон дней: «с 3 по 5 марта», «3-5 марта», «с 1 мая по 5 июня 2027»
+function findDaySpan(text: string, now: Date): EventTime | null {
+  const months = MONTHS_GENITIVE.join('|')
+  const found = find(
+    text,
+    word(
+      `(?:с\\s+)?(\\d{1,2})(?:\\s+(${months}))?\\s*(?:по|[-–—])\\s*(\\d{1,2})\\s+(${months})(?:\\s+(\\d{4}))?`,
+    ),
+  )
+  if (!found) return null
+  const toMonth = MONTHS_GENITIVE.indexOf(found[4]) + 1
+  const fromMonth = found[2] ? MONTHS_GENITIVE.indexOf(found[2]) + 1 : toMonth
+  const toYear = found[5] ? Number(found[5]) : now.getFullYear()
+  // «с 20 декабря по 5 января»: начало в предыдущем году
+  const fromYear = fromMonth > toMonth ? toYear - 1 : toYear
+  return safeEvent(() =>
+    daySpanEvent(fromYear, fromMonth, Number(found[1]), toYear, toMonth, Number(found[3])),
+  )
 }
 
 // Месяц без числа: «в ноябре», «в ноябре 2019»
@@ -253,10 +306,13 @@ export function parseTimeFromText(text: string, now: Date = new Date()): EventTi
   // Нижний регистр и «ё» как «е»: длина строки не меняется, поэтому разбор не сдвигается
   const flat = fold(text)
 
+  const span = findDaySpan(flat, now)
+  if (span) return span
+
   const date = findDate(flat)
   if (date) {
     const year = date.year || now.getFullYear()
-    const time = findTime(flat)
+    const time = findTime(flat.replace(date.raw, ' '))
     return time
       ? safeEvent(() => minuteEvent(year, date.month, date.day, time.hours, time.minutes))
       : safeEvent(() => dayEvent(year, date.month, date.day))

@@ -60,6 +60,7 @@ export async function compressImageToWebp(file: File): Promise<NoteAttachment> {
       dataUrl = canvas.toDataURL('image/jpeg', 0.82)
       mime = 'image/jpeg'
     }
+    if (!isValidMediaDataUrl('image', dataUrl)) throw new Error('Изображение слишком большое')
     return {
       id: crypto.randomUUID(),
       kind: 'image',
@@ -107,6 +108,7 @@ export async function startVoiceNoteRecording(
   const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream)
   const chunks: Blob[] = []
   const startedAt = Date.now()
+  let stoppedAt = 0
   let cancelled = false
 
   recorder.ondataavailable = (ev) => {
@@ -116,11 +118,36 @@ export async function startVoiceNoteRecording(
   const cleanupTracks = () => {
     for (const track of stream.getTracks()) track.stop()
   }
+  const durationNow = () =>
+    Math.min(
+      MAX_AUDIO_SECONDS,
+      Math.max(1, Math.round(((stoppedAt || Date.now()) - startedAt) / 1000)),
+    )
+  const finish = (blob: Blob): Promise<NoteAttachment> =>
+    blobToDataUrl(blob).then((dataUrl) => {
+      if (!isValidMediaDataUrl('audio', dataUrl)) throw new Error('Запись слишком большая')
+      return {
+        id: crypto.randomUUID(),
+        kind: 'audio',
+        mime: blob.type || mimeType,
+        dataUrl,
+        size: blob.size || estimateBase64Bytes(dataUrl),
+        durationSec: durationNow(),
+        createdAt: Date.now(),
+      }
+    })
+
+  // Любая остановка, в том числе автоматическая на лимите, сразу выключает микрофон
+  recorder.addEventListener('stop', () => {
+    stoppedAt = Date.now()
+    cleanupTracks()
+  })
 
   const tickTimer = window.setInterval(() => {
     const elapsed = Math.floor((Date.now() - startedAt) / 1000)
     onTick?.(elapsed)
     if (elapsed >= MAX_AUDIO_SECONDS && recorder.state !== 'inactive') {
+      window.clearInterval(tickTimer)
       recorder.stop()
     }
   }, 500)
@@ -133,43 +160,18 @@ export async function startVoiceNoteRecording(
         window.clearInterval(tickTimer)
         if (recorder.state === 'inactive') {
           cleanupTracks()
-          const blob = new Blob(chunks, { type: recorder.mimeType || mimeType })
-          const durationSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000))
-          void blobToDataUrl(blob)
-            .then((dataUrl) =>
-              resolve({
-                id: crypto.randomUUID(),
-                kind: 'audio',
-                mime: blob.type || mimeType,
-                dataUrl,
-                size: blob.size || estimateBase64Bytes(dataUrl),
-                durationSec,
-                createdAt: Date.now(),
-              }),
-            )
+          void finish(new Blob(chunks, { type: recorder.mimeType || mimeType }))
+            .then(resolve)
             .catch(reject)
           return
         }
         recorder.onstop = () => {
-          cleanupTracks()
           if (cancelled) {
             reject(new Error('Запись отменена'))
             return
           }
-          const blob = new Blob(chunks, { type: recorder.mimeType || mimeType })
-          const durationSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000))
-          void blobToDataUrl(blob)
-            .then((dataUrl) =>
-              resolve({
-                id: crypto.randomUUID(),
-                kind: 'audio',
-                mime: blob.type || mimeType,
-                dataUrl,
-                size: blob.size || estimateBase64Bytes(dataUrl),
-                durationSec,
-                createdAt: Date.now(),
-              }),
-            )
+          void finish(new Blob(chunks, { type: recorder.mimeType || mimeType }))
+            .then(resolve)
             .catch(reject)
         }
         recorder.stop()

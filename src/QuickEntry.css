@@ -283,3 +283,10 @@
 .quick-expand-btn:hover {
   border-color: var(--accent);
 }
+
+.notice-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 4px;
+}

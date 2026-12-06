@@ -51,6 +51,15 @@ describe('напоминания и договорённости', () => {
     const snoozed = { [task.id]: now.getTime() + 60_000 }
     expect(dueReminders([task, done], now, snoozed)).toEqual([])
   })
+
+  it('заметка в архиве не напоминает о себе', () => {
+    const archived = note('Старое', minuteEvent(2026, 12, 6, 11, 0), {
+      remindMinutes: 0,
+      archivedAt: 5,
+    })
+    expect(reminderTriggerMs(archived)).toBeNull()
+    expect(dueReminders([archived], now)).toEqual([])
+  })
 })
 
 describe('повторяющийся распорядок', () => {

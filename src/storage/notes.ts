@@ -195,6 +195,18 @@ export async function toggleNoteDone(id: string): Promise<Note | undefined> {
     await db.notes.put(next)
     if (markingDone && current.repeat) {
       const nextEvent = advanceRepeatEvent(current.event, current.repeat)
+      // Если отметить, снять и снова отметить, повтор уже создан: второй копии не нужно
+      const alreadySpawned = await db.notes
+        .filter(
+          (n) =>
+            n.deletedAt === null &&
+            n.id !== current.id &&
+            n.repeat === current.repeat &&
+            n.text === current.text &&
+            n.event.from === nextEvent.from,
+        )
+        .first()
+      if (alreadySpawned) return next
       const resetChecklist = current.checklist?.map((c) => ({ ...c, done: false }))
       const recurring: Note = {
         id: crypto.randomUUID(),

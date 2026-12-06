@@ -350,3 +350,10 @@
   background: var(--surface);
   border: 1px solid var(--border);
 }
+
+/* Тап-зона не меньше 36px при прежнем виде кнопки */
+.row-expand-btn {
+  min-height: 36px;
+  margin-top: 0;
+  text-align: left;
+}

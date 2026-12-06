@@ -224,5 +224,8 @@ export function advanceRepeatEvent(event: EventTime, rule: RepeatRule): EventTim
     const dt = addRepeatStep(from[0], from[1], 1, rule)
     return monthEvent(dt[0], dt[1])
   }
+  // Год сдвигаем на год вперёд, сезон и диапазон лет в один день не превращаем
+  if (event.precision === 'year') return yearEvent(from[0] + 1)
+  if (event.precision !== 'day') return event
   return dayEvent(fy, fm, fd)
 }

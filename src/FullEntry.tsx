@@ -41,6 +41,8 @@ import { collectAllTags, extractTags } from './tags'
 import { useCards } from './useCards'
 import { useNotes } from './useNotes'
 import { useNow } from './useNow'
+import './NoteCard.css'
+import './Complete.css'
 import './FullEntry.css'
 
 const KINDS: NoteKind[] = ['note', 'event', 'task', 'agreement']

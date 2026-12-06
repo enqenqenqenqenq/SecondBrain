@@ -37,13 +37,18 @@ describe('медиавложения (фото WebP и голосовые зам
       mimeType = 'audio/webm'
       ondataavailable: ((e: { data: Blob }) => void) | null = null
       onstop: (() => void) | null = null
+      private stopListeners: (() => void)[] = []
       static isTypeSupported = () => true
+      addEventListener(type: string, fn: () => void) {
+        if (type === 'stop') this.stopListeners.push(fn)
+      }
       start() {
         this.state = 'recording'
       }
       stop() {
         this.state = 'inactive'
         this.ondataavailable?.({ data: new Blob(['abc'], { type: 'audio/webm' }) })
+        for (const fn of this.stopListeners) fn()
         this.onstop?.()
       }
     }

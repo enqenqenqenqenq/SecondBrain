@@ -26,6 +26,8 @@ function eventStartMs(note: Note): number | null {
 // минимум за 24 часа автоматически, даже если время отдельно не выбиралось.
 export function reminderTriggerMs(note: Note): number | null {
   if (note.deletedAt !== null || typeof note.doneAt === 'number') return null
+  // Заметка в архиве больше не напоминает о себе
+  if (typeof note.archivedAt === 'number') return null
   const start = eventStartMs(note)
   if (start === null) return null
   if (typeof note.remindMinutes === 'number') {

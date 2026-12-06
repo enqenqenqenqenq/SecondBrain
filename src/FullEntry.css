@@ -315,3 +315,13 @@ button.full-tag-chip {
     0 0 0 2px var(--bg),
     0 0 0 4px var(--text-h);
 }
+
+.full-color-dot {
+  position: relative;
+}
+
+.full-color-dot::after {
+  position: absolute;
+  inset: -8px;
+  content: '';
+}

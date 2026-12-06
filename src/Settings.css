@@ -259,3 +259,13 @@
   color: var(--text-h);
   cursor: pointer;
 }
+
+.accent-swatch {
+  position: relative;
+}
+
+.accent-swatch::after {
+  position: absolute;
+  inset: -8px;
+  content: '';
+}

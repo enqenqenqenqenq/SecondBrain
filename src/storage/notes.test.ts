@@ -21,6 +21,8 @@ import {
   unmarkReviewed,
   toggleNoteDone,
   dayEvent,
+  yearEvent,
+  advanceRepeatEvent,
 } from './index'
 import type { EventTime } from './types'
 
@@ -408,6 +410,21 @@ describe('выполнение и повтор задач', () => {
     expect(nextCopy.repeat).toBe('daily')
     expect(nextCopy.remindMinutes).toBe(15)
     expect(nextCopy.checklist?.[0].done).toBe(false)
+  })
+
+  it('снять и снова отметить выполнение не плодит копии повтора', async () => {
+    const first = await createNote('Зарядка', dayEvent(2026, 12, 6), {
+      kind: 'task',
+      repeat: 'daily',
+    })
+    await toggleNoteDone(first.id)
+    await toggleNoteDone(first.id)
+    await toggleNoteDone(first.id)
+    expect(await listNotes()).toHaveLength(2)
+  })
+
+  it('годовое событие с повтором переходит на следующий год, а не на один день', () => {
+    expect(advanceRepeatEvent(yearEvent(2026), 'yearly')).toEqual(yearEvent(2027))
   })
 })
 

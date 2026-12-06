@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayEvent, minuteEvent, monthEvent, seasonEvent, yearEvent } from './storage'
+import { dayEvent, daySpanEvent, minuteEvent, monthEvent, seasonEvent, yearEvent } from './storage'
 import { parseTimeFromText } from './timeFromText'
 
 // 20 ноября 2026, 15:00 — от этого дня считаются «вчера» и «прошлым летом»
@@ -128,5 +128,34 @@ describe('когда времени нет', () => {
   it('регистр и «ё» не мешают', () => {
     expect(parseTimeFromText('ВЧЕРА В 9 ВЕЧЕРА', now)).toEqual(minuteEvent(2026, 11, 19, 21, 0))
     expect(parseTimeFromText('днём спал', now)).toEqual(dayEvent(2026, 11, 20))
+  })
+})
+
+describe('ночь, числовые даты и диапазоны', () => {
+  it('«в 12 ночи» это полночь, «в 3 ночи» остаётся тремя часами', () => {
+    expect(parseTimeFromText('вчера в 12 ночи', now)).toEqual(minuteEvent(2026, 11, 19, 0, 0))
+    expect(parseTimeFromText('вчера в 3 ночи', now)).toEqual(minuteEvent(2026, 11, 19, 3, 0))
+    expect(parseTimeFromText('вчера в 11 ночи', now)).toEqual(minuteEvent(2026, 11, 19, 23, 0))
+    expect(parseTimeFromText('вчера в 12 дня', now)).toEqual(minuteEvent(2026, 11, 19, 12, 0))
+  })
+
+  it('числовая дата с годом не превращается во время', () => {
+    expect(parseTimeFromText('экзамен 15.03.2027', now)).toEqual(dayEvent(2027, 3, 15))
+    expect(parseTimeFromText('экзамен 15.03.27 в 18:00', now)).toEqual(
+      minuteEvent(2027, 3, 15, 18, 0),
+    )
+    expect(parseTimeFromText('созвон в 18.40', now)).toEqual(minuteEvent(2026, 11, 20, 18, 40))
+  })
+
+  it('диапазон дней: «с 3 по 5 марта», «1 мая - 5 мая»', () => {
+    expect(parseTimeFromText('отпуск с 3 по 5 марта', now)).toEqual(
+      daySpanEvent(2026, 3, 3, 2026, 3, 5),
+    )
+    expect(parseTimeFromText('поездка 1 мая - 5 мая', now)).toEqual(
+      daySpanEvent(2026, 5, 1, 2026, 5, 5),
+    )
+    expect(parseTimeFromText('с 20 декабря по 5 января', now)).toEqual(
+      daySpanEvent(2025, 12, 20, 2026, 1, 5),
+    )
   })
 })

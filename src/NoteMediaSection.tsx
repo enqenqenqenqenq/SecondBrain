@@ -9,6 +9,7 @@ import {
 } from './media'
 import type { ActiveVoiceRecording } from './media'
 import type { NoteAttachment } from './storage'
+import './NoteCard.css'
 import './NoteMediaSection.css'
 
 export default function NoteMediaSection({
