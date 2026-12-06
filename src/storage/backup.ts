@@ -288,6 +288,31 @@ function toCard(o: Raw, allowDeleted = false): Card | null {
   if (o.kind === 'place' && (birthday !== null || facts.length > 0)) return null
   if (o.kind === 'person' && o.address !== '') return null
   if (o.pinned !== undefined && typeof o.pinned !== 'boolean') return null
+  if (o.group !== undefined && (!isStr(o.group) || o.group.length > 100)) return null
+  if (o.avatar !== undefined && (!isStr(o.avatar) || o.avatar.length > 80_000)) return null
+  if (o.directions !== undefined && !isStr(o.directions)) return null
+  if (
+    o.contactGoalDays !== undefined &&
+    o.contactGoalDays !== null &&
+    (!Number.isInteger(o.contactGoalDays) ||
+      (o.contactGoalDays as number) < 1 ||
+      (o.contactGoalDays as number) > 365 ||
+      o.kind !== 'person')
+  ) {
+    return null
+  }
+  if (
+    o.rating !== undefined &&
+    o.rating !== null &&
+    (!Number.isInteger(o.rating) ||
+      (o.rating as number) < 1 ||
+      (o.rating as number) > 5 ||
+      o.kind !== 'place')
+  ) {
+    return null
+  }
+  if (o.giftIdeas !== undefined && (!isStrList(o.giftIdeas) || o.kind !== 'person')) return null
+  if (o.kind === 'person' && o.directions) return null
   return {
     ...base,
     kind: o.kind,
@@ -298,6 +323,13 @@ function toCard(o: Raw, allowDeleted = false): Card | null {
     facts,
     address: o.address,
     ...(o.pinned ? { pinned: true } : {}),
+    ...(typeof o.group === 'string' && o.group.trim() && { group: o.group.trim() }),
+    ...(typeof o.contactGoalDays === 'number' && { contactGoalDays: o.contactGoalDays }),
+    ...(Array.isArray(o.giftIdeas) && o.giftIdeas.length > 0 && { giftIdeas: o.giftIdeas }),
+    ...(typeof o.rating === 'number' && { rating: o.rating }),
+    ...(typeof o.directions === 'string' &&
+      o.directions.trim() && { directions: o.directions.trim() }),
+    ...(typeof o.avatar === 'string' && o.avatar.trim() && { avatar: o.avatar.trim() }),
     mergedInto: o.mergedInto,
   }
 }

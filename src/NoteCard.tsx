@@ -271,6 +271,7 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
   const [revisions, setRevisions] = useState<NoteRevision[]>(() => getNoteRevisions(id))
   const [linkPickerOpen, setLinkPickerOpen] = useState(false)
   const [linkTargetId, setLinkTargetId] = useState('')
+  const [selectedSnippet, setSelectedSnippet] = useState('')
   const cards = useCards()
   const { notes: allNotes } = useNotes()
   const allTags = useMemo(() => collectAllTags(allNotes ?? []).map((t) => t.tag), [allNotes])
@@ -485,6 +486,27 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
     }
   }
 
+  function captureSelection() {
+    const raw = window.getSelection?.()?.toString().trim() ?? ''
+    if (raw.length >= 2 && raw.length <= 60 && !raw.includes('\n')) {
+      setSelectedSnippet(raw)
+    } else if (!raw) {
+      setSelectedSnippet('')
+    }
+  }
+
+  async function createCardFromSelection(kind: 'person' | 'place') {
+    const name = selectedSnippet.trim()
+    if (!name) return
+    setSelectedSnippet('')
+    try {
+      const created = await createCard({ kind, name })
+      await linkNote(id, created.id, kind === 'person' ? 'mentioned' : null)
+    } catch {
+      setError(true)
+    }
+  }
+
   // Время меняется отдельным окном и сохраняется сразу, текст правится отдельно
   async function saveTime(event: EventTime) {
     setTimeOpen(false)
@@ -677,7 +699,41 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
           <HighlightedText text={note.title} words={searchWords} />
         </h2>
       )}
-      <RichNoteBody note={note} linked={linked} allNotes={allNotes ?? []} words={searchWords} />
+      <div onMouseUp={captureSelection} onTouchEnd={captureSelection}>
+        <RichNoteBody note={note} linked={linked} allNotes={allNotes ?? []} words={searchWords} />
+      </div>
+
+      {selectedSnippet && (
+        <div
+          className="selection-card-bar"
+          role="region"
+          aria-label="Создать карточку из выделения"
+        >
+          <span className="selection-snippet">«{selectedSnippet}»</span>
+          <button
+            type="button"
+            className="note-tool"
+            onClick={() => void createCardFromSelection('person')}
+          >
+            + Человек
+          </button>
+          <button
+            type="button"
+            className="note-tool"
+            onClick={() => void createCardFromSelection('place')}
+          >
+            + Место
+          </button>
+          <button
+            type="button"
+            className="note-search-clear"
+            aria-label="Скрыть панель выделения"
+            onClick={() => setSelectedSnippet('')}
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       {isTaskLike(note) && (
         <div className="note-task-bar">

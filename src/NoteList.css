@@ -284,6 +284,12 @@
   background: rgb(59 111 212 / 10%);
 }
 
+.row.is-previewing {
+  background: rgb(59 111 212 / 7%);
+  box-shadow: inset 3px 0 0 var(--accent);
+  padding-left: 10px;
+}
+
 .row-text.expanded {
   display: block;
   -webkit-line-clamp: unset;

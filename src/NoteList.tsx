@@ -39,6 +39,8 @@ export default function NoteList({
   selectMode = false,
   selectedIds,
   onToggleSelect,
+  activeId = null,
+  onPreviewNote,
   onSwipeReview,
   onSwipeArchive,
 }: {
@@ -54,6 +56,8 @@ export default function NoteList({
   selectMode?: boolean
   selectedIds?: ReadonlySet<string>
   onToggleSelect?: (id: string) => void
+  activeId?: string | null
+  onPreviewNote?: (note: Note) => void
   onSwipeReview?: (note: Note) => void
   onSwipeArchive?: (note: Note) => void
 }) {
@@ -141,6 +145,7 @@ export default function NoteList({
         const future = isFutureNote(note, now)
         const overdue = isOverdueTask(note, now)
         const selected = Boolean(selectedIds?.has(note.id))
+        const previewing = activeId === note.id
         const expanded = expandedIds.has(note.id)
         const canExpand = words.length === 0 && isExpandable(note.text)
         const swipeDx = swipeState?.id === note.id ? swipeState.dx : 0
@@ -151,6 +156,7 @@ export default function NoteList({
           overdue ? 'is-overdue' : '',
           done ? 'is-done' : '',
           selected ? 'is-selected' : '',
+          previewing ? 'is-previewing' : '',
           note.color ? `note-color-${note.color}` : '',
         ]
           .filter(Boolean)
@@ -176,6 +182,15 @@ export default function NoteList({
               if (selectMode && onToggleSelect) {
                 e.preventDefault()
                 onToggleSelect(note.id)
+                return
+              }
+              if (
+                onPreviewNote &&
+                typeof window !== 'undefined' &&
+                window.matchMedia?.('(min-width: 960px)').matches
+              ) {
+                e.preventDefault()
+                onPreviewNote(note)
               }
             }}
             onTouchStart={(e) => {

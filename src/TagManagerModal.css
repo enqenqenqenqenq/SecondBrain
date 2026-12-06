@@ -1,0 +1,109 @@
+.tag-manager .hint {
+  margin: 0 0 10px;
+}
+
+.tag-manager-status {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.tag-manager-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 58vh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tag-manager-row {
+  padding: 8px 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.tag-manager-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tag-manager-name {
+  margin-right: auto;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.tag-manager-count {
+  font-weight: 500;
+  color: var(--text);
+}
+
+.tag-manager-dots {
+  display: inline-flex;
+  gap: 5px;
+}
+
+.tag-color-dot {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  cursor: pointer;
+  border: 1px solid transparent;
+  border-radius: 50%;
+}
+
+.tag-color-dot[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 3px var(--text-h);
+}
+
+.tag-manager-btns {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.tag-mgr-btn {
+  height: 28px;
+  padding: 0 9px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-h);
+  cursor: pointer;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.tag-mgr-btn.danger {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.tag-rename-form {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.tag-rename-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text-h);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}

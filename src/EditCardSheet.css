@@ -89,3 +89,21 @@
   font-size: 14px;
   color: var(--danger);
 }
+
+.edit-avatar-row,
+.edit-rating-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fact-preset[aria-pressed='true'] {
+  color: var(--accent-contrast);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.edit-avatar-upload {
+  display: inline-flex;
+  align-items: center;
+}

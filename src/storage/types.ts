@@ -93,6 +93,12 @@ export interface Card {
   facts: Fact[]
   address: string
   pinned?: boolean
+  group?: string
+  contactGoalDays?: number | null
+  giftIdeas?: string[]
+  rating?: number | null
+  directions?: string
+  avatar?: string
   mergedInto: string | null
   createdAt: number
   updatedAt: number
@@ -110,6 +116,12 @@ export interface NewCard {
   birthday?: Birthday | null
   facts?: Fact[]
   address?: string
+  group?: string
+  contactGoalDays?: number | null
+  giftIdeas?: string[]
+  rating?: number | null
+  directions?: string
+  avatar?: string
 }
 
 export interface CardPatch {
@@ -120,6 +132,12 @@ export interface CardPatch {
   facts?: Fact[]
   address?: string
   pinned?: boolean
+  group?: string
+  contactGoalDays?: number | null
+  giftIdeas?: string[]
+  rating?: number | null
+  directions?: string
+  avatar?: string
 }
 
 // with значит «был со мной», mentioned значит «упомянут». Для места роли нет

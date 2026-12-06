@@ -590,3 +590,194 @@
 .dupe-reason {
   color: var(--text);
 }
+
+.card-header-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dossier-avatar.img {
+  object-fit: cover;
+  background: var(--surface);
+}
+
+.dossier-avatar.emoji {
+  font-size: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.card-gifts {
+  margin: 14px 0;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.gift-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gift-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--text-h);
+}
+
+.gift-del {
+  border: none;
+  background: none;
+  color: var(--text);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.gift-form {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.gift-input,
+.card-joint-select {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text-h);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.card-joint-select {
+  margin-bottom: 8px;
+}
+
+.dossier-top-actions {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.dossier-graph-btn.active {
+  color: var(--accent-contrast);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.dossier-bulk-bar {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1.5px solid var(--accent);
+  border-radius: 12px;
+}
+
+.dossier-bulk-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--text-h);
+}
+
+.dossier-bulk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sort-chip.danger {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.sort-chip:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.dossier-row.selected {
+  background: rgb(59 111 212 / 10%);
+}
+
+.dossier-select-check {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+
+.overview-compare {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.overview-compare-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.overview-compare-text {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--text-h);
+}
+
+.delta-pos {
+  font-weight: 700;
+  color: #1b9c6e;
+}
+
+.delta-neg {
+  font-weight: 700;
+  color: var(--danger);
+}
+
+.season-stats-grid,
+.bday-months-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.season-stat-card,
+.bday-month-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.season-stat-card strong {
+  color: var(--text-h);
+}
+
+.joint-pickers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}

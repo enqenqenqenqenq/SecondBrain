@@ -38,6 +38,19 @@ function mergeFacts(target: Card, source: Card): Fact[] {
 // Пустое поле целевой карточки заполняется из исходной, заполненное не перезаписывается
 const orElse = (value: string, fallback: string) => (value.trim() ? value : fallback)
 
+function mergeGiftIdeas(target?: string[], source?: string[]): string[] | undefined {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const item of [...(target ?? []), ...(source ?? [])]) {
+    const val = item.trim()
+    const key = val.toLowerCase()
+    if (!val || seen.has(key)) continue
+    seen.add(key)
+    out.push(val)
+  }
+  return out.length > 0 ? out : undefined
+}
+
 export async function mergeCards(sourceId: string, targetId: string): Promise<Card> {
   if (sourceId === targetId) throw new Error('Нельзя объединить карточку с самой собой')
   const deviceId = await getDeviceId()
@@ -96,6 +109,13 @@ export async function mergeCards(sourceId: string, targetId: string): Promise<Ca
       })
     }
 
+    const nextGroup = orElse(target.group ?? '', source.group ?? '')
+    const nextDirections = orElse(target.directions ?? '', source.directions ?? '')
+    const nextAvatar = orElse(target.avatar ?? '', source.avatar ?? '')
+    const nextGifts = mergeGiftIdeas(target.giftIdeas, source.giftIdeas)
+    const nextGoal = target.contactGoalDays ?? source.contactGoalDays
+    const nextRating = target.rating ?? source.rating
+
     const next: Card = {
       ...target,
       aliases: mergeAliases(target, source),
@@ -103,6 +123,13 @@ export async function mergeCards(sourceId: string, targetId: string): Promise<Ca
       birthday: target.birthday ?? source.birthday,
       facts: mergeFacts(target, source),
       address: orElse(target.address, source.address),
+      ...(target.pinned || source.pinned ? { pinned: true } : {}),
+      ...(nextGroup ? { group: nextGroup } : {}),
+      ...(nextGoal ? { contactGoalDays: nextGoal } : {}),
+      ...(nextGifts ? { giftIdeas: nextGifts } : {}),
+      ...(nextRating ? { rating: nextRating } : {}),
+      ...(nextDirections ? { directions: nextDirections } : {}),
+      ...(nextAvatar ? { avatar: nextAvatar } : {}),
       updatedAt: now,
       rev: target.rev + 1,
       clock: bumpClock(target.clock, deviceId),

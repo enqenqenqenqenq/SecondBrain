@@ -15,7 +15,36 @@ interface FactDraft {
 }
 
 const PERSON_PRESETS = ['Телефон', 'Telegram', 'Работа', 'Откуда знакомы', 'Интересы']
-const PLACE_PRESETS = ['Часы работы', 'Как добраться', 'Любимое', 'Заметка']
+const PLACE_PRESETS = ['Часы работы', 'Заметка']
+const PERSON_GROUPS = ['Семья', 'Друзья', 'Учёба', 'Работа']
+const PLACE_GROUPS = ['Кафе', 'Учёба', 'Поездки', 'Дом']
+const AVATAR_EMOJIS = ['😊', '🧑‍💻', '🎓', '💼', '❤️', '🎸', '☕', '📍', '🏠', '✈️', '🍽️', '🌿']
+
+async function resizeAvatarFile(file: File): Promise<string> {
+  const url = URL.createObjectURL(file)
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image()
+      el.onload = () => resolve(el)
+      el.onerror = () => reject(new Error('Не удалось прочитать изображение'))
+      el.src = url
+    })
+    const size = 96
+    const canvas = document.createElement('canvas')
+    canvas.width = size
+    canvas.height = size
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('Холст недоступен')
+    const side = Math.min(img.naturalWidth || size, img.naturalHeight || size)
+    const sx = ((img.naturalWidth || side) - side) / 2
+    const sy = ((img.naturalHeight || side) - side) / 2
+    ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size)
+    const webp = canvas.toDataURL('image/webp', 0.8)
+    return webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/jpeg', 0.82)
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
 
 const toFacts = (facts: Fact[]): FactDraft[] =>
   facts.length > 0 ? facts.map((f) => ({ ...f })) : []
@@ -40,6 +69,11 @@ export default function EditCardSheet({ card, onClose }: { card: Card; onClose: 
   const [year, setYear] = useState(
     card.birthday?.year === undefined ? '' : String(card.birthday.year),
   )
+  const [group, setGroup] = useState(card.group ?? '')
+  const [goalDays, setGoalDays] = useState(card.contactGoalDays ? String(card.contactGoalDays) : '')
+  const [rating, setRating] = useState<number | null>(card.rating ?? null)
+  const [directions, setDirections] = useState(card.directions ?? '')
+  const [avatar, setAvatar] = useState(card.avatar ?? '')
   const [facts, setFacts] = useState<FactDraft[]>(toFacts(card.facts))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -60,6 +94,11 @@ export default function EditCardSheet({ card, onClose }: { card: Card; onClose: 
     day !== initialDay ||
     month !== initialMonth ||
     year !== initialYear ||
+    group !== (card.group ?? '') ||
+    goalDays !== (card.contactGoalDays ? String(card.contactGoalDays) : '') ||
+    rating !== (card.rating ?? null) ||
+    directions !== (card.directions ?? '') ||
+    avatar !== (card.avatar ?? '') ||
     JSON.stringify(facts) !== JSON.stringify(toFacts(card.facts))
 
   const requestClose = () => {
@@ -78,13 +117,21 @@ export default function EditCardSheet({ card, onClose }: { card: Card; onClose: 
         .map((a) => a.trim())
         .filter(Boolean),
       description: description.trim(),
+      group: group.trim(),
+      avatar: avatar.trim(),
       // Пустые строки анкеты хранилище не принимает, поэтому незаполненные просто отбрасываем
       facts: facts
         .map((f) => ({ label: f.label.trim(), value: f.value.trim() }))
         .filter((f) => f.label && f.value),
     }
-    if (card.kind === 'person') patch.birthday = toBirthday(day, month, year)
-    else patch.address = address.trim()
+    if (card.kind === 'person') {
+      patch.birthday = toBirthday(day, month, year)
+      patch.contactGoalDays = goalDays ? Number(goalDays) : null
+    } else {
+      patch.address = address.trim()
+      patch.rating = rating
+      patch.directions = directions.trim()
+    }
     try {
       await updateCard(card.id, patch)
       onClose()
@@ -152,50 +199,156 @@ export default function EditCardSheet({ card, onClose }: { card: Card; onClose: 
           />
         </label>
 
-        {card.kind === 'person' ? (
-          <div>
-            <span className="field-label">День рождения</span>
-            <div className="edit-birthday">
-              <input
-                className="edit-input"
-                inputMode="numeric"
-                value={day}
-                onChange={(e) => setDay(e.target.value)}
-                placeholder="день"
-                aria-label="День рождения, день"
-              />
-              <select
-                value={month}
-                onChange={(e) => setMonth(e.target.value)}
-                aria-label="День рождения, месяц"
+        <div>
+          <span className="field-label">Значок или фото</span>
+          <div className="edit-avatar-row">
+            {AVATAR_EMOJIS.map((em) => (
+              <button
+                key={em}
+                type="button"
+                className="fact-preset"
+                aria-pressed={avatar === em}
+                onClick={() => setAvatar(avatar === em ? '' : em)}
               >
-                <option value="">месяц</option>
-                {MONTH_NAMES.map((title, i) => (
-                  <option key={title} value={i + 1}>
-                    {title}
-                  </option>
-                ))}
+                {em}
+              </button>
+            ))}
+            <label className="fact-preset edit-avatar-upload">
+              Фото…
+              <input
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  if (f)
+                    void resizeAvatarFile(f)
+                      .then(setAvatar)
+                      .catch(() => {})
+                }}
+              />
+            </label>
+            {avatar && (
+              <button type="button" className="fact-preset" onClick={() => setAvatar('')}>
+                Сбросить
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div>
+          <span className="field-label">
+            {card.kind === 'person' ? 'Группа общения' : 'Категория места'}
+          </span>
+          <input
+            className="edit-input"
+            value={group}
+            onChange={(e) => setGroup(e.target.value)}
+            placeholder={card.kind === 'person' ? 'Например: Друзья' : 'Например: Кафе'}
+          />
+          <div className="fact-presets">
+            {(card.kind === 'person' ? PERSON_GROUPS : PLACE_GROUPS).map((g) => (
+              <button
+                key={g}
+                type="button"
+                className="fact-preset"
+                aria-pressed={group === g}
+                onClick={() => setGroup(group === g ? '' : g)}
+              >
+                {g}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {card.kind === 'person' ? (
+          <>
+            <div>
+              <span className="field-label">Напоминать о встрече</span>
+              <select
+                className="edit-input"
+                aria-label="Порог напоминания о паузе в общении"
+                value={goalDays}
+                onChange={(e) => setGoalDays(e.target.value)}
+              >
+                <option value="">По умолчанию (30 дней)</option>
+                <option value="7">Каждые 7 дней</option>
+                <option value="14">Каждые 14 дней</option>
+                <option value="30">Каждые 30 дней</option>
+                <option value="90">Каждые 90 дней</option>
               </select>
+            </div>
+            <div>
+              <span className="field-label">День рождения</span>
+              <div className="edit-birthday">
+                <input
+                  className="edit-input"
+                  inputMode="numeric"
+                  value={day}
+                  onChange={(e) => setDay(e.target.value)}
+                  placeholder="день"
+                  aria-label="День рождения, день"
+                />
+                <select
+                  value={month}
+                  onChange={(e) => setMonth(e.target.value)}
+                  aria-label="День рождения, месяц"
+                >
+                  <option value="">месяц</option>
+                  {MONTH_NAMES.map((title, i) => (
+                    <option key={title} value={i + 1}>
+                      {title}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  className="edit-input"
+                  inputMode="numeric"
+                  value={year}
+                  onChange={(e) => setYear(e.target.value)}
+                  placeholder="год"
+                  aria-label="День рождения, год"
+                />
+              </div>
+              <p className="hint">Год можно не указывать: тогда возраст не считается.</p>
+            </div>
+          </>
+        ) : (
+          <>
+            <label>
+              <span className="field-label">Адрес</span>
               <input
                 className="edit-input"
-                inputMode="numeric"
-                value={year}
-                onChange={(e) => setYear(e.target.value)}
-                placeholder="год"
-                aria-label="День рождения, год"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
               />
+            </label>
+            <div>
+              <span className="field-label">Оценка места</span>
+              <div className="edit-rating-row" role="group" aria-label="Оценка места от 1 до 5">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <button
+                    key={star}
+                    type="button"
+                    className="fact-preset"
+                    aria-pressed={rating === star}
+                    onClick={() => setRating(rating === star ? null : star)}
+                  >
+                    ★ {star}
+                  </button>
+                ))}
+              </div>
             </div>
-            <p className="hint">Год можно не указывать: тогда возраст не считается.</p>
-          </div>
-        ) : (
-          <label>
-            <span className="field-label">Адрес</span>
-            <input
-              className="edit-input"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-            />
-          </label>
+            <label>
+              <span className="field-label">Как добраться</span>
+              <input
+                className="edit-input"
+                value={directions}
+                onChange={(e) => setDirections(e.target.value)}
+                placeholder="Выход из метро, ориентиры, код домофона…"
+              />
+            </label>
+          </>
         )}
 
         <label>
@@ -217,15 +370,15 @@ export default function EditCardSheet({ card, onClose }: { card: Card; onClose: 
                   className="edit-input fact-label"
                   value={fact.label}
                   onChange={(e) => setFact(i, { label: e.target.value })}
-                  placeholder="вопрос"
-                  aria-label={`Вопрос ${i + 1}`}
+                  placeholder="Поле (например: Telegram)"
+                  aria-label={`Поле ${i + 1}`}
                 />
                 <input
                   className="edit-input"
                   value={fact.value}
                   onChange={(e) => setFact(i, { value: e.target.value })}
-                  placeholder="ответ"
-                  aria-label={`Ответ ${i + 1}`}
+                  placeholder="Значение (например: @ivan)"
+                  aria-label={`Значение ${i + 1}`}
                 />
                 <button
                   type="button"

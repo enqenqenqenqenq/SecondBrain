@@ -58,13 +58,71 @@ function cleanBirthday(value: Birthday | null): Birthday | null {
 }
 
 // Поля человека не должны попасть к месту и наоборот
-function checkKindFields(kind: CardKind, birthday: unknown, facts: unknown[], address: string) {
+function checkKindFields(
+  kind: CardKind,
+  birthday: unknown,
+  facts: unknown[],
+  address: string,
+  extra?: {
+    contactGoalDays?: number | null
+    giftIdeas?: string[]
+    rating?: number | null
+    directions?: string
+  },
+) {
   if (kind === 'place' && (birthday !== null || facts.length > 0)) {
     throw new Error('День рождения и анкета бывают только у человека')
+  }
+  if (kind === 'place' && (extra?.contactGoalDays || (extra?.giftIdeas?.length ?? 0) > 0)) {
+    throw new Error('Подарки и цель контакта бывают только у человека')
   }
   if (kind === 'person' && address !== '') {
     throw new Error('Адрес бывает только у места')
   }
+  if (kind === 'person' && (extra?.rating || extra?.directions)) {
+    throw new Error('Оценка и дорога бывают только у места')
+  }
+}
+
+function cleanGiftIdeas(list?: string[]): string[] {
+  if (!list) return []
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const raw of list) {
+    const val = raw.trim()
+    const key = val.toLowerCase()
+    if (!val || seen.has(key)) continue
+    seen.add(key)
+    out.push(val)
+  }
+  return out
+}
+
+function cleanGoalDays(val: number | null | undefined): number | undefined {
+  if (val === undefined || val === null) return undefined
+  if (!Number.isInteger(val) || val < 1 || val > 365) {
+    throw new Error('Порог напоминания должен быть от 1 до 365 дней')
+  }
+  return val
+}
+
+function cleanRating(val: number | null | undefined): number | undefined {
+  if (val === undefined || val === null) return undefined
+  if (!Number.isInteger(val) || val < 1 || val > 5) {
+    throw new Error('Оценка места должна быть от 1 до 5')
+  }
+  return val
+}
+
+function cleanAvatar(val: string | undefined): string | undefined {
+  if (val === undefined) return undefined
+  const trimmed = val.trim()
+  if (!trimmed) return undefined
+  if (trimmed.length > 80_000) throw new Error('Аватар слишком большой')
+  if (trimmed.startsWith('data:') && !/^data:image\/(png|jpeg|webp|gif);base64,/i.test(trimmed)) {
+    throw new Error('Допустимы только изображения PNG, JPEG, WebP или GIF')
+  }
+  return trimmed
 }
 
 // Собирает проверенную карточку, ничего не записывая. Используется и при создании, и при дополнении записи.
@@ -73,7 +131,18 @@ export function buildCard(input: NewCard, deviceId: string, now: number): Card {
   const birthday = cleanBirthday(input.birthday ?? null)
   const facts = cleanFacts(input.facts ?? [])
   const address = (input.address ?? '').trim()
-  checkKindFields(input.kind, birthday, facts, address)
+  const group = input.group?.trim() || undefined
+  const contactGoalDays = cleanGoalDays(input.contactGoalDays)
+  const giftIdeas = cleanGiftIdeas(input.giftIdeas)
+  const rating = cleanRating(input.rating)
+  const directions = input.directions?.trim() || undefined
+  const avatar = cleanAvatar(input.avatar)
+  checkKindFields(input.kind, birthday, facts, address, {
+    contactGoalDays,
+    giftIdeas,
+    rating,
+    directions,
+  })
   return {
     id: crypto.randomUUID(),
     kind: input.kind,
@@ -83,6 +152,12 @@ export function buildCard(input: NewCard, deviceId: string, now: number): Card {
     birthday,
     facts,
     address,
+    ...(group ? { group } : {}),
+    ...(contactGoalDays !== undefined ? { contactGoalDays } : {}),
+    ...(giftIdeas.length > 0 ? { giftIdeas } : {}),
+    ...(rating !== undefined ? { rating } : {}),
+    ...(directions ? { directions } : {}),
+    ...(avatar ? { avatar } : {}),
     mergedInto: null,
     createdAt: now,
     updatedAt: now,
@@ -120,7 +195,21 @@ export async function updateCard(id: string, patch: CardPatch): Promise<Card | u
   const birthday = patch.birthday === undefined ? existing.birthday : cleanBirthday(patch.birthday)
   const facts = patch.facts === undefined ? existing.facts : cleanFacts(patch.facts)
   const address = patch.address === undefined ? existing.address : patch.address.trim()
-  checkKindFields(existing.kind, birthday, facts, address)
+  const contactGoalDays =
+    patch.contactGoalDays === undefined
+      ? existing.contactGoalDays
+      : cleanGoalDays(patch.contactGoalDays)
+  const giftIdeas =
+    patch.giftIdeas === undefined ? existing.giftIdeas : cleanGiftIdeas(patch.giftIdeas)
+  const rating = patch.rating === undefined ? existing.rating : cleanRating(patch.rating)
+  const directions =
+    patch.directions === undefined ? existing.directions : patch.directions.trim() || undefined
+  checkKindFields(existing.kind, birthday, facts, address, {
+    contactGoalDays,
+    giftIdeas,
+    rating,
+    directions,
+  })
   const changes: Partial<Card> = {
     ...(patch.name !== undefined && { name: cleanName(patch.name) }),
     ...(patch.aliases !== undefined && { aliases: cleanAliases(patch.aliases) }),
@@ -129,6 +218,14 @@ export async function updateCard(id: string, patch: CardPatch): Promise<Card | u
     ...(patch.facts !== undefined && { facts }),
     ...(patch.address !== undefined && { address }),
     ...(patch.pinned !== undefined && { pinned: patch.pinned ? true : undefined }),
+    ...(patch.group !== undefined && { group: patch.group.trim() || undefined }),
+    ...(patch.contactGoalDays !== undefined && { contactGoalDays: contactGoalDays ?? undefined }),
+    ...(patch.giftIdeas !== undefined && {
+      giftIdeas: giftIdeas && giftIdeas.length > 0 ? giftIdeas : undefined,
+    }),
+    ...(patch.rating !== undefined && { rating: rating ?? undefined }),
+    ...(patch.directions !== undefined && { directions }),
+    ...(patch.avatar !== undefined && { avatar: cleanAvatar(patch.avatar) }),
   }
   const deviceId = await getDeviceId()
   return db.transaction('rw', db.cards, async () => {

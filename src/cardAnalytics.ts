@@ -1,7 +1,16 @@
 import { overlaps } from './feedFilters'
 import { fold } from './search'
-import { isUnreviewed, monthEvent } from './storage'
-import type { Card, CardFeedEntry, CardStats, EventTime, Note, RelatedCard } from './storage'
+import { isUnreviewed, monthEvent, seasonEvent, yearEvent } from './storage'
+import type {
+  Card,
+  CardFeedEntry,
+  CardOfNote,
+  CardStats,
+  EventTime,
+  Note,
+  RelatedCard,
+  Season,
+} from './storage'
 
 const MS_PER_DAY = 86_400_000
 const SHORT_MONTHS = [
@@ -140,9 +149,10 @@ export interface StaleContact {
   card: Card
   days: number
   lastWith: EventTime
+  goalDays: number
 }
 
-// Люди, с которыми было достаточно живых встреч, но давно не появлялось новых.
+// Люди, с которыми было достаточно живых встреч, но давно не появлялось новых (с учётом личной цели).
 export function longTimeNoSee(
   cards: Card[],
   stats: Map<string, CardStats>,
@@ -155,10 +165,15 @@ export function longTimeNoSee(
   for (const card of cards) {
     if (card.kind !== 'person') continue
     const s = stats.get(card.id)
-    if (!s || s.withCount < minWith || !s.lastWith) continue
-    const days = daysSinceEvent(s.lastWith, now)
-    if (days !== null && days >= minDays) {
-      result.push({ card, days, lastWith: s.lastWith })
+    if (!s) continue
+    const customGoal = typeof card.contactGoalDays === 'number' && card.contactGoalDays > 0
+    const goalDays = customGoal ? card.contactGoalDays! : minDays
+    const requiredWith = customGoal ? 1 : minWith
+    const lastEvent = s.lastWith ?? (customGoal ? s.last : null)
+    if (s.withCount < requiredWith || !lastEvent) continue
+    const days = daysSinceEvent(lastEvent, now)
+    if (days !== null && days >= goalDays) {
+      result.push({ card, days, lastWith: lastEvent, goalDays })
     }
   }
   return result.sort((a, b) => b.days - a.days || byName(a.card.name, b.card.name)).slice(0, limit)
@@ -315,4 +330,217 @@ export function dossierOverview(
     topPeople: topOf(people),
     topPlaces: topOf(places),
   }
+}
+
+export interface BirthdaysByMonth {
+  month: number
+  label: string
+  items: { card: Card; day: number; year?: number }[]
+}
+
+const FULL_MONTHS = [
+  'Январь',
+  'Февраль',
+  'Март',
+  'Апрель',
+  'Май',
+  'Июнь',
+  'Июль',
+  'Август',
+  'Сентябрь',
+  'Октябрь',
+  'Ноябрь',
+  'Декабрь',
+]
+
+// Группировка дней рождения контактов по месяцам года
+export function groupBirthdaysByMonth(cards: Card[]): BirthdaysByMonth[] {
+  const byMonth = new Map<number, { card: Card; day: number; year?: number }[]>()
+  for (const c of cards) {
+    if (c.deletedAt !== null || c.kind !== 'person' || !c.birthday) continue
+    const list = byMonth.get(c.birthday.month) ?? []
+    list.push({ card: c, day: c.birthday.day, year: c.birthday.year })
+    byMonth.set(c.birthday.month, list)
+  }
+  const out: BirthdaysByMonth[] = []
+  for (let month = 1; month <= 12; month++) {
+    const items = byMonth.get(month)
+    if (!items || items.length === 0) continue
+    items.sort((a, b) => a.day - b.day || byName(a.card.name, b.card.name))
+    out.push({ month, label: FULL_MONTHS[month - 1], items })
+  }
+  return out
+}
+
+export type ActivityComparePeriod = 'month' | 'quarter' | 'year'
+
+export interface PeriodComparison {
+  currentCount: number
+  previousCount: number
+  delta: number
+  currentLabel: string
+  previousLabel: string
+}
+
+const isCountableNote = (n: Note): boolean =>
+  n.deletedAt === null && typeof n.archivedAt !== 'number'
+
+// Сравнение активности между текущим и предыдущим периодом (месяц, квартал, год)
+export function compareActivityPeriods(
+  notes: Note[],
+  now: Date,
+  period: ActivityComparePeriod,
+): PeriodComparison {
+  const live = notes.filter(isCountableNote)
+  const y = now.getFullYear()
+  const m = now.getMonth() + 1
+
+  const countIn = (events: EventTime[]) =>
+    live.filter((n) => events.some((ev) => overlaps(n.event, ev))).length
+
+  if (period === 'year') {
+    const currentCount = countIn([yearEvent(y)])
+    const previousCount = countIn([yearEvent(y - 1)])
+    return {
+      currentCount,
+      previousCount,
+      delta: currentCount - previousCount,
+      currentLabel: `${y} г.`,
+      previousLabel: `${y - 1} г.`,
+    }
+  }
+
+  if (period === 'quarter') {
+    const q = Math.floor((m - 1) / 3) + 1
+    const qMonths = (yr: number, qIdx: number) =>
+      [0, 1, 2].map((offset) => monthEvent(yr, (qIdx - 1) * 3 + 1 + offset))
+    const prevY = q === 1 ? y - 1 : y
+    const prevQ = q === 1 ? 4 : q - 1
+    const currentCount = countIn(qMonths(y, q))
+    const previousCount = countIn(qMonths(prevY, prevQ))
+    return {
+      currentCount,
+      previousCount,
+      delta: currentCount - previousCount,
+      currentLabel: `${q} кв. ${y}`,
+      previousLabel: `${prevQ} кв. ${prevY}`,
+    }
+  }
+
+  const prevDate = new Date(y, m - 2, 1)
+  const py = prevDate.getFullYear()
+  const pm = prevDate.getMonth() + 1
+  const currentCount = countIn([monthEvent(y, m)])
+  const previousCount = countIn([monthEvent(py, pm)])
+  return {
+    currentCount,
+    previousCount,
+    delta: currentCount - previousCount,
+    currentLabel: FULL_MONTHS[m - 1],
+    previousLabel: FULL_MONTHS[pm - 1],
+  }
+}
+
+export type SeasonKey = Season
+
+export interface PlaceSeasonBucket {
+  season: SeasonKey
+  label: string
+  total: number
+  topPlaces: { card: Card; count: number }[]
+}
+
+export interface PlaceSeasonalStats {
+  bySeason: PlaceSeasonBucket[]
+  byMonth: { month: number; label: string; total: number }[]
+}
+
+const SEASON_LIST: { key: SeasonKey; label: string; months: number[] }[] = [
+  { key: 'winter', label: 'Зима', months: [12, 1, 2] },
+  { key: 'spring', label: 'Весна', months: [3, 4, 5] },
+  { key: 'summer', label: 'Лето', months: [6, 7, 8] },
+  { key: 'autumn', label: 'Осень', months: [9, 10, 11] },
+]
+
+// Аналитика посещения мест по месяцам календарного года и временам года
+export function placeVisitAnalytics(
+  cards: Card[],
+  noteCards: Map<string, CardOfNote[]>,
+  notes: Note[],
+): PlaceSeasonalStats {
+  const placeMap = new Map(
+    cards.filter((c) => c.kind === 'place' && c.deletedAt === null).map((c) => [c.id, c]),
+  )
+  const monthPlaceCounts = Array.from({ length: 12 }, () => new Map<string, number>())
+
+  for (const note of notes) {
+    if (!isCountableNote(note)) continue
+    const linked = (noteCards.get(note.id) ?? []).filter((entry) => placeMap.has(entry.card.id))
+    if (linked.length === 0) continue
+
+    const matchedMonths: number[] = []
+    if (note.event.precision === 'season') {
+      const mFrom = Number(note.event.from.slice(5, 7))
+      const seasonMonths =
+        mFrom === 12 ? [12, 1, 2] : mFrom === 3 ? [3, 4, 5] : mFrom === 6 ? [6, 7, 8] : [9, 10, 11]
+      matchedMonths.push(...seasonMonths)
+    } else if (note.event.precision === 'year' || note.event.precision === 'range') {
+      continue
+    } else {
+      const monthNum = Number(note.event.from.slice(5, 7))
+      if (monthNum >= 1 && monthNum <= 12) matchedMonths.push(monthNum)
+    }
+
+    for (const monthNum of matchedMonths) {
+      const counts = monthPlaceCounts[monthNum - 1]
+      for (const entry of linked) {
+        counts.set(entry.card.id, (counts.get(entry.card.id) ?? 0) + 1)
+      }
+    }
+  }
+
+  const byMonth = FULL_MONTHS.map((_label, idx) => {
+    let total = 0
+    for (const cnt of monthPlaceCounts[idx].values()) total += cnt
+    return { month: idx + 1, label: SHORT_MONTHS[idx], total }
+  })
+
+  const bySeason: PlaceSeasonBucket[] = SEASON_LIST.map((s) => {
+    const combined = new Map<string, number>()
+    let total = 0
+    for (const mNum of s.months) {
+      for (const [cardId, cnt] of monthPlaceCounts[mNum - 1].entries()) {
+        combined.set(cardId, (combined.get(cardId) ?? 0) + cnt)
+        total += cnt
+      }
+    }
+    const topPlaces = Array.from(combined.entries())
+      .map(([cardId, count]) => ({ card: placeMap.get(cardId)!, count }))
+      .filter((x) => Boolean(x.card))
+      .sort((a, b) => b.count - a.count || byName(a.card.name, b.card.name))
+      .slice(0, 3)
+    return { season: s.key, label: s.label, total, topPlaces }
+  })
+
+  void seasonEvent
+  return { bySeason, byMonth }
+}
+
+// Все совместные записи, с которыми связаны одновременно два выбранных человека
+export function findJointNotes(
+  personAId: string,
+  personBId: string,
+  notes: Note[],
+  noteCards: Map<string, CardOfNote[]>,
+): Note[] {
+  if (!personAId || !personBId || personAId === personBId) return []
+  return notes
+    .filter((n) => {
+      if (!isCountableNote(n)) return false
+      const linked = noteCards.get(n.id) ?? []
+      return (
+        linked.some((e) => e.card.id === personAId) && linked.some((e) => e.card.id === personBId)
+      )
+    })
+    .sort((a, b) => b.event.from.localeCompare(a.event.from) || b.createdAt - a.createdAt)
 }

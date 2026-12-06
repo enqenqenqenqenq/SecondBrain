@@ -5,19 +5,23 @@ import TopBar from './TopBar'
 import {
   avatarHue,
   cardInitials,
+  compareActivityPeriods,
   dossierOverview,
   findDuplicateCards,
+  findJointNotes,
+  groupBirthdaysByMonth,
   longTimeNoSee,
+  placeVisitAnalytics,
   sortCards,
 } from './cardAnalytics'
-import type { DossierSort } from './cardAnalytics'
+import type { ActivityComparePeriod, DossierSort } from './cardAnalytics'
 import { matchCards } from './cardSearch'
 import NewCardSheet from './NewCardSheet'
 import { formatBirthday } from './noteFormat'
 import { withUnit } from './plural'
-import { describeEvent, watchCardStats } from './storage'
+import { deleteCard, describeEvent, mergeCards, updateCard, watchCardStats } from './storage'
 import type { Card, CardKind, CardStats } from './storage'
-import { useCards } from './useCards'
+import { useCards, useNoteCards } from './useCards'
 import { useNotes } from './useNotes'
 import { useNow } from './useNow'
 import './Dossier.css'
@@ -57,11 +61,21 @@ function useCardStats(): Map<string, CardStats> | null {
 export default function DossierList() {
   const cards = useCards()
   const { notes } = useNotes()
+  const noteCards = useNoteCards()
   const stats = useCardStats()
   const now = useNow()
   const [kind, setKind] = useState(saved.kind)
   const [query, setQuery] = useState(saved.query)
   const [sort, setSort] = useState<DossierSort>(saved.sort)
+  const [groupFilter, setGroupFilter] = useState('')
+  const [emptyOnly, setEmptyOnly] = useState(false)
+  const [selectMode, setSelectMode] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
+  const [bulkGroupOpen, setBulkGroupOpen] = useState(false)
+  const [bulkGroupInput, setBulkGroupInput] = useState('')
+  const [comparePeriod, setComparePeriod] = useState<ActivityComparePeriod>('month')
+  const [jointA, setJointA] = useState('')
+  const [jointB, setJointB] = useState('')
   const [creating, setCreating] = useState(false)
 
   const counts = useMemo(() => {
@@ -74,14 +88,29 @@ export default function DossierList() {
     return { person, place }
   }, [cards])
 
+  const peopleCards = useMemo(() => (cards ?? []).filter((c) => c.kind === 'person'), [cards])
+
+  const groupsForKind = useMemo(() => {
+    const set = new Set<string>()
+    for (const c of cards ?? []) {
+      if (c.kind === kind && c.group?.trim()) set.add(c.group.trim())
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'ru'))
+  }, [cards, kind])
+
+  const emptyCount = useMemo(() => {
+    if (!cards || !stats) return 0
+    return cards.filter((c) => c.kind === kind && (stats.get(c.id)?.count ?? 0) === 0).length
+  }, [cards, kind, stats])
+
   const shown = useMemo(() => {
     if (!cards) return null
-    const filtered = matchCards(
-      cards.filter((c) => c.kind === kind),
-      query,
-    )
+    let base = cards.filter((c) => c.kind === kind)
+    if (groupFilter) base = base.filter((c) => c.group?.trim() === groupFilter)
+    if (emptyOnly && stats) base = base.filter((c) => (stats.get(c.id)?.count ?? 0) === 0)
+    const filtered = matchCards(base, query)
     return query.trim() ? filtered : sortCards(filtered, stats, sort)
-  }, [cards, kind, query, sort, stats])
+  }, [cards, kind, groupFilter, emptyOnly, query, sort, stats])
 
   // Ближайшие дни рождения и блок «давно не виделись» — напоминания без ИИ
   const soon = useMemo(() => upcomingBirthdays(cards ?? [], now, 30), [cards, now])
@@ -97,10 +126,68 @@ export default function DossierList() {
     () => (cards ? findDuplicateCards(cards).filter((d) => d.a.kind === kind) : []),
     [cards, kind],
   )
+  const periodCompare = useMemo(
+    () => (notes ? compareActivityPeriods(notes, now, comparePeriod) : null),
+    [notes, now, comparePeriod],
+  )
+  const placeStats = useMemo(
+    () => (cards && noteCards && notes ? placeVisitAnalytics(cards, noteCards, notes) : null),
+    [cards, noteCards, notes],
+  )
+  const birthdaysByMonth = useMemo(() => groupBirthdaysByMonth(cards ?? []), [cards])
+  const jointNotes = useMemo(
+    () =>
+      notes && noteCards && jointA && jointB
+        ? findJointNotes(jointA, jointB, notes, noteCards)
+        : [],
+    [notes, noteCards, jointA, jointB],
+  )
 
   function changeKind(value: CardKind) {
     saved.kind = value
     setKind(value)
+    setGroupFilter('')
+    setSelectedIds(new Set())
+  }
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  async function mergeSelected() {
+    if (!cards) return
+    const selected = cards.filter((c) => c.kind === kind && selectedIds.has(c.id))
+    if (selected.length < 2) return
+    const target = selected.find((c) => c.pinned) ?? selected[0]
+    for (const src of selected) {
+      if (src.id !== target.id) await mergeCards(src.id, target.id)
+    }
+    setSelectMode(false)
+    setSelectedIds(new Set())
+  }
+
+  async function applyBulkGroup() {
+    const clean = bulkGroupInput.trim()
+    for (const id of selectedIds) {
+      await updateCard(id, { group: clean })
+    }
+    setBulkGroupInput('')
+    setBulkGroupOpen(false)
+    setSelectMode(false)
+    setSelectedIds(new Set())
+  }
+
+  async function deleteSelected() {
+    for (const id of selectedIds) {
+      await deleteCard(id)
+    }
+    setSelectMode(false)
+    setSelectedIds(new Set())
   }
   function changeQuery(value: string) {
     saved.query = value
@@ -123,9 +210,24 @@ export default function DossierList() {
       <TopBar
         title={SCREEN_TITLES.dossier}
         right={
-          <a className="dossier-graph-btn" href="#/graph" title="Открыть граф связей">
-            Граф
-          </a>
+          <div className="dossier-top-actions">
+            {shown && shown.length > 0 && (
+              <button
+                type="button"
+                className={selectMode ? 'dossier-graph-btn active' : 'dossier-graph-btn'}
+                onClick={() => {
+                  setSelectMode((v) => !v)
+                  setSelectedIds(new Set())
+                  setBulkGroupOpen(false)
+                }}
+              >
+                {selectMode ? 'Готово' : 'Выбрать'}
+              </button>
+            )}
+            <a className="dossier-graph-btn" href="#/graph" title="Открыть граф связей">
+              Граф
+            </a>
+          </div>
         }
       />
 
@@ -154,7 +256,7 @@ export default function DossierList() {
       </div>
 
       {!query.trim() && (
-        <div className="sort-row" role="group" aria-label="Сортировка списка">
+        <div className="sort-row" role="group" aria-label="Сортировка и фильтры списка">
           {SORT_OPTIONS.map((opt) => (
             <button
               key={opt.value}
@@ -166,7 +268,93 @@ export default function DossierList() {
               {opt.label}
             </button>
           ))}
+          {emptyCount > 0 && (
+            <button
+              type="button"
+              className="sort-chip"
+              aria-pressed={emptyOnly}
+              onClick={() => setEmptyOnly((v) => !v)}
+            >
+              Пустые · {emptyCount}
+            </button>
+          )}
+          {groupsForKind.map((g) => (
+            <button
+              key={g}
+              type="button"
+              className="sort-chip"
+              aria-pressed={groupFilter === g}
+              onClick={() => setGroupFilter(groupFilter === g ? '' : g)}
+            >
+              {g}
+            </button>
+          ))}
         </div>
+      )}
+
+      {selectMode && shown && (
+        <section className="dossier-bulk-bar" aria-label="Массовые действия в Досье">
+          <div className="dossier-bulk-top">
+            <strong>Выбрано: {selectedIds.size}</strong>
+            <button
+              type="button"
+              className="sort-chip"
+              onClick={() =>
+                setSelectedIds(
+                  selectedIds.size === shown.length ? new Set() : new Set(shown.map((c) => c.id)),
+                )
+              }
+            >
+              {selectedIds.size === shown.length ? 'Снять все' : 'Выбрать все'}
+            </button>
+          </div>
+          <div className="dossier-bulk-actions">
+            <button
+              type="button"
+              className="sort-chip"
+              disabled={selectedIds.size < 2}
+              onClick={() => void mergeSelected()}
+            >
+              Объединить ({selectedIds.size})
+            </button>
+            <button
+              type="button"
+              className="sort-chip"
+              disabled={selectedIds.size === 0}
+              onClick={() => setBulkGroupOpen((v) => !v)}
+            >
+              Группа
+            </button>
+            <button
+              type="button"
+              className="sort-chip danger"
+              disabled={selectedIds.size === 0}
+              onClick={() => void deleteSelected()}
+            >
+              Удалить
+            </button>
+          </div>
+          {bulkGroupOpen && (
+            <form
+              className="gift-form"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void applyBulkGroup()
+              }}
+            >
+              <input
+                type="text"
+                className="gift-input"
+                placeholder="Название группы (пусто — убрать)"
+                value={bulkGroupInput}
+                onChange={(e) => setBulkGroupInput(e.target.value)}
+              />
+              <button type="submit" className="sort-chip">
+                Применить
+              </button>
+            </form>
+          )}
+        </section>
       )}
 
       {overview && (overview.totalLinks > 0 || (notes?.length ?? 0) > 0) && !query.trim() && (
@@ -211,7 +399,135 @@ export default function DossierList() {
                 </ul>
               </div>
             )}
+            {periodCompare && (
+              <div className="overview-compare">
+                <div className="overview-compare-head">
+                  <span className="overview-subtitle">Сравнение активности</span>
+                  <div className="sort-row" role="group" aria-label="Период сравнения">
+                    {(
+                      [
+                        { value: 'month', label: 'Месяц' },
+                        { value: 'quarter', label: 'Квартал' },
+                        { value: 'year', label: 'Год' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        className="sort-chip"
+                        aria-pressed={comparePeriod === opt.value}
+                        onClick={() => setComparePeriod(opt.value)}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <p className="overview-compare-text">
+                  {periodCompare.currentLabel}: <strong>{periodCompare.currentCount}</strong> ·{' '}
+                  {periodCompare.previousLabel}: <strong>{periodCompare.previousCount}</strong>{' '}
+                  <span className={periodCompare.delta >= 0 ? 'delta-pos' : 'delta-neg'}>
+                    ({periodCompare.delta >= 0 ? `+${periodCompare.delta}` : periodCompare.delta})
+                  </span>
+                </p>
+              </div>
+            )}
+            {placeStats && placeStats.bySeason.some((s) => s.total > 0) && (
+              <div>
+                <span className="overview-subtitle">Места по сезонам</span>
+                <div className="season-stats-grid">
+                  {placeStats.bySeason.map((bucket) => (
+                    <div key={bucket.season} className="season-stat-card">
+                      <strong>
+                        {bucket.label}: {bucket.total}
+                      </strong>
+                      {bucket.topPlaces.length > 0 && (
+                        <span>
+                          {bucket.topPlaces.map((p) => `${p.card.name} (${p.count})`).join(', ')}
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
+        </details>
+      )}
+
+      {birthdaysByMonth.length > 0 && !query.trim() && (
+        <details className="dossier-overview">
+          <summary>
+            Календарь дней рождения по месяцам ·{' '}
+            {birthdaysByMonth.reduce((acc, b) => acc + b.items.length, 0)}
+          </summary>
+          <div className="bday-months-grid">
+            {birthdaysByMonth.map((group) => (
+              <div key={group.month} className="bday-month-box">
+                <span className="overview-subtitle">{group.label}</span>
+                <ul className="dupes-list">
+                  {group.items.map((item) => (
+                    <li key={item.card.id} className="dupe-row">
+                      <span>{item.day}.</span>
+                      <a href={`#/card/${encodeURIComponent(item.card.id)}`}>{item.card.name}</a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
+
+      {peopleCards.length >= 2 && !query.trim() && (
+        <details className="dossier-overview">
+          <summary>Совместные события двух людей</summary>
+          <div className="joint-pickers">
+            <select
+              className="card-joint-select"
+              aria-label="Первый человек"
+              value={jointA}
+              onChange={(e) => setJointA(e.target.value)}
+            >
+              <option value="">Выберите первого…</option>
+              {peopleCards.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <select
+              className="card-joint-select"
+              aria-label="Второй человек"
+              value={jointB}
+              onChange={(e) => setJointB(e.target.value)}
+            >
+              <option value="">Выберите второго…</option>
+              {peopleCards
+                .filter((p) => p.id !== jointA)
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+            </select>
+          </div>
+          {jointA &&
+            jointB &&
+            (jointNotes.length === 0 ? (
+              <p className="hint">Совместных записей пока не найдено.</p>
+            ) : (
+              <ul className="dupes-list">
+                {jointNotes.slice(0, 12).map((n) => (
+                  <li key={n.id} className="dupe-row">
+                    <a href={`#/note/${encodeURIComponent(n.id)}`}>
+                      {n.title || n.text.slice(0, 60)}
+                    </a>
+                    <span className="dupe-reason">{describeEvent(n.event, now)}</span>
+                  </li>
+                ))}
+              </ul>
+            ))}
         </details>
       )}
 
@@ -238,10 +554,12 @@ export default function DossierList() {
         <section className="birthdays stale-contacts" aria-labelledby="stale-title">
           <h2 id="stale-title">Давно не виделись</h2>
           <ul>
-            {stale.map(({ card, days }) => (
+            {stale.map(({ card, days, goalDays }) => (
               <li key={card.id}>
                 <a href={`#/card/${encodeURIComponent(card.id)}`}>
-                  <span className="birthday-when">{withUnit(days, DAYS)} назад</span>
+                  <span className="birthday-when">
+                    {withUnit(days, DAYS)} назад{card.contactGoalDays ? ` (цель ${goalDays})` : ''}
+                  </span>
                   <span className="birthday-who">{card.name}</span>
                 </a>
               </li>
@@ -267,50 +585,82 @@ export default function DossierList() {
       )}
 
       <ul className="dossier-list">
-        {shown?.map((card) => (
-          <li key={card.id}>
-            <a href={`#/card/${encodeURIComponent(card.id)}`} className="dossier-row">
-              {card.kind === 'person' ? (
-                <span
-                  className="dossier-avatar"
-                  aria-hidden="true"
-                  style={{ ['--hue' as string]: avatarHue(card.name) }}
-                >
-                  {cardInitials(card.name)}
-                </span>
-              ) : (
-                <span className="dossier-avatar place" aria-hidden="true">
-                  <svg
-                    viewBox="0 0 20 20"
-                    width="16"
-                    height="16"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
+        {shown?.map((card) => {
+          const selected = selectedIds.has(card.id)
+          return (
+            <li key={card.id}>
+              <a
+                href={`#/card/${encodeURIComponent(card.id)}`}
+                className={selected ? 'dossier-row selected' : 'dossier-row'}
+                onClick={(e) => {
+                  if (selectMode) {
+                    e.preventDefault()
+                    toggleSelect(card.id)
+                  }
+                }}
+              >
+                {selectMode && (
+                  <input
+                    type="checkbox"
+                    className="dossier-select-check"
+                    checked={selected}
+                    aria-label={`Выбрать ${card.name}`}
+                    onChange={() => toggleSelect(card.id)}
+                    onClick={(e) => e.stopPropagation()}
+                  />
+                )}
+                {card.avatar && card.avatar.startsWith('data:') ? (
+                  <img className="dossier-avatar img" src={card.avatar} alt="" />
+                ) : card.avatar ? (
+                  <span className="dossier-avatar emoji" aria-hidden="true">
+                    {card.avatar}
+                  </span>
+                ) : card.kind === 'person' ? (
+                  <span
+                    className="dossier-avatar"
+                    aria-hidden="true"
+                    style={{ ['--hue' as string]: avatarHue(card.name) }}
                   >
-                    <path d="M10 18s5.5-5 5.5-9.5a5.5 5.5 0 1 0-11 0C4.5 13 10 18 10 18Z" />
-                    <circle cx="10" cy="8.5" r="2" />
-                  </svg>
+                    {cardInitials(card.name)}
+                  </span>
+                ) : (
+                  <span className="dossier-avatar place" aria-hidden="true">
+                    <svg
+                      viewBox="0 0 20 20"
+                      width="16"
+                      height="16"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                    >
+                      <path d="M10 18s5.5-5 5.5-9.5a5.5 5.5 0 1 0-11 0C4.5 13 10 18 10 18Z" />
+                      <circle cx="10" cy="8.5" r="2" />
+                    </svg>
+                  </span>
+                )}
+                <span className="dossier-row-main">
+                  <span className="dossier-row-name">
+                    {card.pinned ? '★ ' : ''}
+                    {card.name}
+                    {card.rating ? ` · ★${card.rating}` : ''}
+                  </span>
+                  <span className="dossier-row-sub">
+                    {card.group ? `${card.group} · ` : ''}
+                    {sub(card)}
+                  </span>
                 </span>
-              )}
-              <span className="dossier-row-main">
-                <span className="dossier-row-name">
-                  {card.pinned ? '★ ' : ''}
-                  {card.name}
+                {card.birthday && (
+                  <span className="birthday-chip">
+                    ДР {formatBirthday({ ...card.birthday, year: undefined })}
+                  </span>
+                )}
+                <span className="dossier-row-arrow" aria-hidden="true">
+                  ›
                 </span>
-                <span className="dossier-row-sub">{sub(card)}</span>
-              </span>
-              {card.birthday && (
-                <span className="birthday-chip">
-                  ДР {formatBirthday({ ...card.birthday, year: undefined })}
-                </span>
-              )}
-              <span className="dossier-row-arrow" aria-hidden="true">
-                ›
-              </span>
-            </a>
-          </li>
-        ))}
+              </a>
+            </li>
+          )
+        })}
       </ul>
       {shown?.length === 0 && (
         <p className="empty">

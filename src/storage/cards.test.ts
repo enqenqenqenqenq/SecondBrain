@@ -321,3 +321,35 @@ describe('идентификатор из ключа', () => {
     expect(await idFromKey('')).toBe('e3b0c442-98fc-5c14-9afb-f4c8996fb924')
   })
 })
+
+describe('расширенные поля досье (группы, цели, подарки, оценка, дорога, аватар)', () => {
+  it('сохраняет и проверяет поля человека и места', async () => {
+    const person = await createCard({
+      kind: 'person',
+      name: 'Анна',
+      group: 'Друзья',
+      contactGoalDays: 14,
+      giftIdeas: ['Книга', 'книга', 'Термос'],
+      avatar: '😊',
+    })
+    expect(person.group).toBe('Друзья')
+    expect(person.contactGoalDays).toBe(14)
+    expect(person.giftIdeas).toEqual(['Книга', 'Термос'])
+    expect(person.avatar).toBe('😊')
+
+    await expect(updateCard(person.id, { rating: 5 })).rejects.toThrow('только у места')
+    await expect(updateCard(person.id, { contactGoalDays: 500 })).rejects.toThrow()
+
+    const place = await createCard({
+      kind: 'place',
+      name: 'Кофемания',
+      group: 'Кафе',
+      rating: 5,
+      directions: 'От метро направо',
+    })
+    expect(place.rating).toBe(5)
+    expect(place.directions).toBe('От метро направо')
+    await expect(updateCard(place.id, { rating: 7 })).rejects.toThrow()
+    await expect(updateCard(place.id, { giftIdeas: ['Шарф'] })).rejects.toThrow('только у человека')
+  })
+})

@@ -12,6 +12,9 @@ import {
 import type { FeedScope, FeedSort, PeopleFilterMode } from './feedFilters'
 import TopBar from './TopBar'
 import NoteList from './NoteList'
+import NotePreviewPane from './NotePreviewPane'
+import TagManagerModal from './TagManagerModal'
+import { getTagColors, tagColorHex } from './tagManager'
 import {
   buildMorningDigest,
   isTaskLike,
@@ -45,7 +48,7 @@ import {
   updateNote,
   yearEvent,
 } from './storage'
-import type { Card, EventTime } from './storage'
+import type { Card, EventTime, NoteColor } from './storage'
 import { collectAllTags } from './tags'
 import TimeSheet from './TimeSheet'
 import { useCardFeed, useCards, useNoteCards } from './useCards'
@@ -108,6 +111,9 @@ export default function Feed() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const [bulkTagOpen, setBulkTagOpen] = useState(false)
   const [bulkTagInput, setBulkTagInput] = useState('')
+  const [tagColors, setTagColors] = useState<Record<string, NoteColor>>(getTagColors)
+  const [tagManagerOpen, setTagManagerOpen] = useState(false)
+  const [previewId, setPreviewId] = useState<string | null>(null)
   const [searchFocused, setSearchFocused] = useState(false)
   const [searchHistory, setSearchHistory] = useState<string[]>(getSearchHistory)
   const [customPresets, setCustomPresets] = useState<SavedFilterPreset[]>(getSavedPresets)
@@ -202,6 +208,10 @@ export default function Feed() {
   const morningDigest = useMemo(
     () => (notes ? buildMorningDigest(notes, cards ?? [], now) : null),
     [notes, cards, now],
+  )
+  const previewNote = useMemo(
+    () => (previewId && notes ? (notes.find((n) => n.id === previewId) ?? null) : null),
+    [previewId, notes],
   )
   const restoredRef = useRef(false)
 
@@ -441,7 +451,7 @@ export default function Feed() {
     tag === null
 
   return (
-    <main className="feed">
+    <main className={previewNote ? 'feed has-preview' : 'feed'}>
       <TopBar
         title={SCREEN_TITLES.feed}
         right={
@@ -612,17 +622,33 @@ export default function Feed() {
 
           {allTags.length > 0 && (
             <div className="tag-bar" role="group" aria-label="Фильтр по тегам">
-              {allTags.slice(0, 12).map((entry) => (
-                <button
-                  key={entry.tag}
-                  type="button"
-                  className="tag-filter"
-                  aria-pressed={tag === entry.tag}
-                  onClick={() => changeTag(tag === entry.tag ? null : entry.tag)}
-                >
-                  #{entry.tag} <span className="tag-count">{entry.count}</span>
-                </button>
-              ))}
+              {allTags.slice(0, 12).map((entry) => {
+                const hex = tagColorHex(entry.tag, tagColors)
+                return (
+                  <button
+                    key={entry.tag}
+                    type="button"
+                    className="tag-filter"
+                    aria-pressed={tag === entry.tag}
+                    style={
+                      hex && tag !== entry.tag
+                        ? { borderColor: hex, borderLeftWidth: 3 }
+                        : undefined
+                    }
+                    onClick={() => changeTag(tag === entry.tag ? null : entry.tag)}
+                  >
+                    #{entry.tag} <span className="tag-count">{entry.count}</span>
+                  </button>
+                )
+              })}
+              <button
+                type="button"
+                className="preset-save"
+                title="Переименовать, объединить или покрасить теги"
+                onClick={() => setTagManagerOpen(true)}
+              >
+                Теги ⚙
+              </button>
             </div>
           )}
           <div className="count-row">
@@ -939,19 +965,47 @@ export default function Feed() {
       )}
 
       {shown && (
-        <NoteList
-          notes={shown}
-          now={now}
-          words={words}
-          noteCards={noteCards}
-          grouped={scope !== 'archived'}
-          selectMode={selectMode}
-          selectedIds={selectedIds}
-          onToggleSelect={toggleSelectNote}
-          onSwipeReview={(n) => void (isUnreviewed(n) ? markReviewed(n.id) : unmarkReviewed(n.id))}
-          onSwipeArchive={(n) =>
-            void (typeof n.archivedAt === 'number' ? unarchiveNote(n.id) : archiveNote(n.id))
-          }
+        <div className="feed-layout">
+          <div className="feed-list-col">
+            <NoteList
+              notes={shown}
+              now={now}
+              words={words}
+              noteCards={noteCards}
+              grouped={scope !== 'archived'}
+              selectMode={selectMode}
+              selectedIds={selectedIds}
+              onToggleSelect={toggleSelectNote}
+              activeId={previewNote?.id ?? null}
+              onPreviewNote={(n) => setPreviewId((prev) => (prev === n.id ? null : n.id))}
+              onSwipeReview={(n) =>
+                void (isUnreviewed(n) ? markReviewed(n.id) : unmarkReviewed(n.id))
+              }
+              onSwipeArchive={(n) =>
+                void (typeof n.archivedAt === 'number' ? unarchiveNote(n.id) : archiveNote(n.id))
+              }
+            />
+          </div>
+          {previewNote && (
+            <div className="feed-preview-col">
+              <NotePreviewPane
+                note={previewNote}
+                allNotes={notes ?? []}
+                linked={noteCards?.get(previewNote.id) ?? []}
+                now={now}
+                onSelectNote={(targetId) => setPreviewId(targetId)}
+                onClose={() => setPreviewId(null)}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      {tagManagerOpen && notes && (
+        <TagManagerModal
+          notes={notes}
+          onColorsChange={setTagColors}
+          onClose={() => setTagManagerOpen(false)}
         />
       )}
 

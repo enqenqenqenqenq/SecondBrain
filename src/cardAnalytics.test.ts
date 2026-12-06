@@ -3,15 +3,19 @@ import {
   avatarHue,
   buildCardSummary,
   cardInitials,
+  compareActivityPeriods,
   daysSinceEvent,
   dossierOverview,
   findDuplicateCards,
+  findJointNotes,
+  groupBirthdaysByMonth,
   longTimeNoSee,
   monthlyActivity,
+  placeVisitAnalytics,
   sortCards,
 } from './cardAnalytics'
-import { dayEvent, monthEvent } from './storage'
-import type { Card, CardFeedEntry, CardStats, Note, RelatedCard } from './storage'
+import { dayEvent, monthEvent, seasonEvent } from './storage'
+import type { Card, CardFeedEntry, CardOfNote, CardStats, Note, RelatedCard } from './storage'
 
 const mkCard = (id: string, name: string, kind: 'person' | 'place' = 'person'): Card => ({
   id,
@@ -264,5 +268,62 @@ describe('sortCards и аватары', () => {
       'Совпадает с псевдонимом',
       'Похожее написание',
     ])
+  })
+
+  it('учитывает индивидуальный порог контакта, группирует ДР и считает периоды/сезоны/совместные', () => {
+    const now = new Date(2026, 11, 6, 15, 0)
+    const anna = {
+      ...mkCard('a', 'Анна', 'person'),
+      birthday: { month: 3, day: 15 },
+      contactGoalDays: 7,
+    }
+    const boris = { ...mkCard('b', 'Борис', 'person'), birthday: { month: 3, day: 2 } }
+    const cafe = mkCard('c', 'Кофемания', 'place')
+
+    const stats = new Map<string, CardStats>([
+      [
+        anna.id,
+        {
+          count: 1,
+          last: dayEvent(2026, 11, 20),
+          withCount: 1,
+          lastWith: dayEvent(2026, 11, 20),
+        },
+      ],
+    ])
+    const stale = longTimeNoSee([anna], stats, now)
+    expect(stale).toHaveLength(1)
+    expect(stale[0].goalDays).toBe(7)
+
+    const bdays = groupBirthdaysByMonth([anna, boris, cafe])
+    expect(bdays).toHaveLength(1)
+    expect(bdays[0].items.map((i) => i.card.name)).toEqual(['Борис', 'Анна'])
+
+    const n1 = mkNote('n1', dayEvent(2026, 12, 1))
+    const n2 = mkNote('n2', dayEvent(2026, 11, 10))
+    const n3 = mkNote('n3', seasonEvent(2026, 'summer'))
+    const cmp = compareActivityPeriods([n1, n2, n3], now, 'month')
+    expect(cmp.currentCount).toBe(1)
+    expect(cmp.previousCount).toBe(1)
+    expect(cmp.delta).toBe(0)
+
+    const linkMap = new Map<string, CardOfNote[]>([
+      [
+        n1.id,
+        [
+          { card: anna, role: 'with' },
+          { card: boris, role: 'with' },
+        ],
+      ],
+      [n3.id, [{ card: cafe, role: null }]],
+    ])
+    expect(findJointNotes(anna.id, boris.id, [n1, n2, n3], linkMap).map((n) => n.id)).toEqual([
+      'n1',
+    ])
+
+    const placeStats = placeVisitAnalytics([cafe], linkMap, [n1, n3])
+    const summer = placeStats.bySeason.find((s) => s.season === 'summer')!
+    expect(summer.total).toBe(3)
+    expect(summer.topPlaces[0].card.name).toBe('Кофемания')
   })
 })

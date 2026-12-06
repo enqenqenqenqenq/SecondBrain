@@ -554,3 +554,28 @@
   border: 1px solid var(--border);
   border-radius: 8px;
 }
+
+.feed-layout {
+  display: block;
+}
+
+.feed-preview-col {
+  display: none;
+}
+
+@media (min-width: 960px) {
+  .feed.has-preview {
+    max-width: 1080px;
+  }
+
+  .feed.has-preview .feed-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 360px;
+    gap: 20px;
+    align-items: start;
+  }
+
+  .feed.has-preview .feed-preview-col {
+    display: block;
+  }
+}

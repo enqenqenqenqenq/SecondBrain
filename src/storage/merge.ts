@@ -49,6 +49,12 @@ export function sameContent(a: Syncable, b: Syncable): boolean {
     if (copy.color === null) delete copy.color
     if (copy.archivedAt === null) delete copy.archivedAt
     if (typeof copy.archivedAt === 'number') copy.archivedAt = true
+    if (copy.group === '') delete copy.group
+    if (copy.directions === '') delete copy.directions
+    if (copy.avatar === '') delete copy.avatar
+    if (copy.contactGoalDays === null) delete copy.contactGoalDays
+    if (copy.rating === null) delete copy.rating
+    if (Array.isArray(copy.giftIdeas) && copy.giftIdeas.length === 0) delete copy.giftIdeas
     if (Array.isArray(copy.checklist) && copy.checklist.length === 0) delete copy.checklist
     return JSON.stringify(sortKeys(copy))
   }

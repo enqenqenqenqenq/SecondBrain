@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
-import { buildCardSummary, monthlyActivity } from './cardAnalytics'
+import { avatarHue, buildCardSummary, cardInitials, monthlyActivity } from './cardAnalytics'
 import { EMPTY_COPY, ROLE_LABELS } from './copy'
 import { download } from './download'
 import EditCardSheet from './EditCardSheet'
@@ -23,7 +23,7 @@ import {
 } from './storage'
 import type { Card, LinkRole } from './storage'
 import { factHref, mapsHref } from './textLinks'
-import { useCardFeed, useCards, useRelatedCards } from './useCards'
+import { useCardFeed, useCards, useNoteCards, useRelatedCards } from './useCards'
 import { useNow } from './useNow'
 import './NoteCard.css'
 import './Dossier.css'
@@ -47,12 +47,15 @@ export default function CardPage({ id }: { id: string }) {
   const [card, setCard] = useState<Card | undefined | null>(null)
   const feed = useCardFeed(id)
   const related = useRelatedCards(id)
+  const noteCards = useNoteCards()
   const now = useNow()
   const cards = useCards()
   const [merging, setMerging] = useState(false)
   const [editing, setEditing] = useState(false)
   const [reportOpen, setReportOpen] = useState(false)
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('all')
+  const [jointPersonId, setJointPersonId] = useState('')
+  const [giftDraft, setGiftDraft] = useState('')
   const [query, setQuery] = useState('')
   const [deleteError, setDeleteError] = useState(false)
   const deleteDialogRef = useRef<HTMLDialogElement>(null)
@@ -64,10 +67,18 @@ export default function CardPage({ id }: { id: string }) {
   const shownNotes = useMemo(() => {
     if (!feed) return []
     const byRole = roleFilter === 'all' ? feed : feed.filter((entry) => entry.role === roleFilter)
-    const raw = byRole.map((e) => e.note)
+    let raw = byRole.map((e) => e.note)
+    if (jointPersonId && noteCards) {
+      raw = raw.filter((n) => (noteCards.get(n.id) ?? []).some((e) => e.card.id === jointPersonId))
+    }
     if (words.length === 0) return raw
     return raw.filter((note) => matches(foldedFor(note.id, note.rev, note.text), words))
-  }, [feed, roleFilter, words])
+  }, [feed, roleFilter, jointPersonId, noteCards, words])
+
+  const relatedPeople = useMemo(
+    () => (related ?? []).filter((r) => r.card.kind === 'person'),
+    [related],
+  )
 
   const summary = useMemo(
     () => (feed ? buildCardSummary(feed, related ?? [], now) : null),
@@ -102,12 +113,34 @@ export default function CardPage({ id }: { id: string }) {
   }
 
   const details: [string, string][] = [
+    ...(card.group ? [['Группа', card.group] as [string, string]] : []),
+    ...(card.rating
+      ? [['Оценка', `${'★'.repeat(card.rating)} (${card.rating}/5)`] as [string, string]]
+      : []),
     ...(card.birthday
       ? [['День рождения', formatBirthday(card.birthday)] as [string, string]]
       : []),
     ...(card.address ? [['Адрес', card.address] as [string, string]] : []),
+    ...(card.directions ? [['Как добраться', card.directions] as [string, string]] : []),
+    ...(card.contactGoalDays
+      ? [['Цель контакта', `Раз в ${card.contactGoalDays} дн.`] as [string, string]]
+      : []),
     ...card.facts.map((f) => [f.label, f.value] as [string, string]),
   ]
+
+  async function addGiftIdea() {
+    if (!card) return
+    const clean = giftDraft.trim()
+    if (!clean) return
+    setGiftDraft('')
+    await updateCard(card.id, { giftIdeas: [...(card.giftIdeas ?? []), clean] })
+  }
+
+  async function removeGiftIdea(index: number) {
+    if (!card) return
+    const next = (card.giftIdeas ?? []).filter((_, idx) => idx !== index)
+    await updateCard(card.id, { giftIdeas: next })
+  }
 
   async function removeCard() {
     if (!card) return
@@ -128,8 +161,28 @@ export default function CardPage({ id }: { id: string }) {
   return (
     <main className="card dossier-card">
       {back}
-      <p className="kind">{card.kind === 'person' ? 'Человек' : 'Место'}</p>
-      <h1 className="dossier-name">{card.name}</h1>
+      <p className="kind">
+        {card.kind === 'person' ? 'Человек' : 'Место'}
+        {card.group ? ` · ${card.group}` : ''}
+      </p>
+      <div className="card-header-row">
+        {card.avatar && card.avatar.startsWith('data:') ? (
+          <img className="dossier-avatar img" src={card.avatar} alt="" />
+        ) : card.avatar ? (
+          <span className="dossier-avatar emoji" aria-hidden="true">
+            {card.avatar}
+          </span>
+        ) : card.kind === 'person' ? (
+          <span
+            className="dossier-avatar"
+            aria-hidden="true"
+            style={{ ['--hue' as string]: avatarHue(card.name) }}
+          >
+            {cardInitials(card.name)}
+          </span>
+        ) : null}
+        <h1 className="dossier-name">{card.name}</h1>
+      </div>
       {card.aliases.length > 0 && <p className="aliases">{card.aliases.join(', ')}</p>}
 
       <div className="card-actions-bar" role="toolbar" aria-label="Действия с карточкой">
@@ -222,7 +275,8 @@ export default function CardPage({ id }: { id: string }) {
                       : '—'}
               </span>
               <span className="summary-label">
-                {summary.daysSinceLast !== null && summary.daysSinceLast >= 30 ? (
+                {summary.daysSinceLast !== null &&
+                summary.daysSinceLast >= (card.contactGoalDays ?? 30) ? (
                   <span className="summary-stale">давно не виделись</span>
                 ) : (
                   'последнее событие'
@@ -304,6 +358,47 @@ export default function CardPage({ id }: { id: string }) {
         </section>
       )}
 
+      {card.kind === 'person' && (
+        <section className="card-gifts" aria-label="Идеи подарков">
+          <h2 className="field-title">Идеи подарков</h2>
+          {card.giftIdeas && card.giftIdeas.length > 0 && (
+            <ul className="gift-list">
+              {card.giftIdeas.map((idea, i) => (
+                <li key={`${i}-${idea}`} className="gift-item">
+                  <span>🎁 {idea}</span>
+                  <button
+                    type="button"
+                    className="gift-del"
+                    aria-label={`Удалить идею: ${idea}`}
+                    onClick={() => void removeGiftIdea(i)}
+                  >
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <form
+            className="gift-form"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void addGiftIdea()
+            }}
+          >
+            <input
+              type="text"
+              className="gift-input"
+              placeholder="Добавить идею подарка…"
+              value={giftDraft}
+              onChange={(e) => setGiftDraft(e.target.value)}
+            />
+            <button type="submit" className="card-action" disabled={!giftDraft.trim()}>
+              + Идея
+            </button>
+          </form>
+        </section>
+      )}
+
       {related && related.length > 0 && (
         <section className="related-section" aria-labelledby="related-title">
           <h2 id="related-title" className="field-title">
@@ -381,6 +476,22 @@ export default function CardPage({ id }: { id: string }) {
                 </button>
               ))}
             </div>
+          )}
+
+          {card.kind === 'person' && relatedPeople.length > 0 && (
+            <select
+              className="card-joint-select"
+              aria-label="Совместные события с другим человеком"
+              value={jointPersonId}
+              onChange={(e) => setJointPersonId(e.target.value)}
+            >
+              <option value="">Совместно с… (все записи)</option>
+              {relatedPeople.map((r) => (
+                <option key={r.card.id} value={r.card.id}>
+                  Только с {r.card.name} ({r.count})
+                </option>
+              ))}
+            </select>
           )}
 
           <div className="search">
