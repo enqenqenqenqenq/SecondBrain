@@ -41,6 +41,7 @@ import { collectAllTags, extractTags } from './tags'
 import { useCards } from './useCards'
 import { useNotes } from './useNotes'
 import { useNow } from './useNow'
+import { Icon } from './Icons'
 import './NoteCard.css'
 import './Complete.css'
 import './FullEntry.css'
@@ -255,6 +256,21 @@ export default function FullEntry({ initialKind }: { initialKind?: NoteKind } = 
         }
       />
 
+      <div className="entry-mode-switch" role="navigation" aria-label="Формат записи">
+        <a className="entry-mode-btn" href="#/">
+          <strong>
+            <Icon name="zap" size={14} /> Быстрая
+          </strong>
+          <span>Мысль за секунду</span>
+        </a>
+        <button type="button" className="entry-mode-btn" aria-current="page">
+          <strong>
+            <Icon name="file-text" size={14} /> Обычная
+          </strong>
+          <span>Поля, чек-лист, фото</span>
+        </button>
+      </div>
+
       <div className="full-templates" role="group" aria-label="Шаблоны записи">
         {[...BUILTIN_TEMPLATES, ...customTemplates].map((tpl) => (
           <span key={tpl.id} className="full-tpl-group">
@@ -328,7 +344,15 @@ export default function FullEntry({ initialKind }: { initialKind?: NoteKind } = 
             aria-pressed={dictating}
             onClick={toggleVoice}
           >
-            {dictating ? '⏹ Стоп' : '🎤 Голосовой ввод'}
+            {dictating ? (
+              <>
+                <Icon name="stop" size={14} /> Стоп
+              </>
+            ) : (
+              <>
+                <Icon name="mic" size={14} /> Голосовой ввод
+              </>
+            )}
           </button>
         )}
         <MentionTextarea

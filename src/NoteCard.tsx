@@ -60,6 +60,7 @@ import TimeSheet from './TimeSheet'
 import { useCards } from './useCards'
 import { useNotes } from './useNotes'
 import { useNow } from './useNow'
+import { Icon } from './Icons'
 import './NoteCard.css'
 
 // Полный текст для сравнения версий без обрезки
@@ -874,7 +875,7 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
           className={note.pinned ? 'note-tool active' : 'note-tool'}
           onClick={() => void updateNote(note.id, { pinned: !note.pinned })}
         >
-          {note.pinned ? '📌 Закреплено' : '📌 Закрепить'}
+          <Icon name="pin" size={14} /> {note.pinned ? 'Закреплено' : 'Закрепить'}
         </button>
         <button
           type="button"

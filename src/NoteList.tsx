@@ -11,10 +11,12 @@ import { describeEvent, isUnreviewed, toggleNoteDone } from './storage'
 import type { CardOfNote, LinkRole, Note } from './storage'
 import { noteTags } from './tags'
 import { NOTE_PRIORITY_LABELS } from './textLinks'
+import { Icon } from './Icons'
 import './NoteList.css'
 
 const EMPTY_WORDS: string[] = []
 const EXPAND_MIN_CHARS = 180
+const VIRTUAL_THRESHOLD = 150
 const isExpandable = (text: string): boolean =>
   text.length > EXPAND_MIN_CHARS || text.split('\n').length > 3
 
@@ -114,267 +116,278 @@ export default function NoteList({
   // местом оказывается другая запись, и чужая высота давала бы наложение строк
   const getItemKey = useCallback((index: number) => notes[index].id, [notes])
 
-  // Виртуальный список: в странице только видимые записи, поэтому лента не тормозит на тысячах
+  const useVirtual = notes.length > VIRTUAL_THRESHOLD
+
+  // Виртуальный список включаем на больших лентах (>150 записей), а обычные списки
+  // рендерим в естественном потоке, чтобы карточки никогда не накладывались друг на друга.
   // React Compiler в проекте не используется, поэтому его предупреждение про эту библиотеку не нужно
   // oxlint-disable-next-line react/incompatible-library
   const virtualizer = useWindowVirtualizer({
-    count: notes.length,
+    count: useVirtual ? notes.length : 0,
     getItemKey,
-    estimateSize: () => 84,
+    estimateSize: () => 116,
     overscan: 8,
     scrollMargin: offset,
   })
 
-  const wordsKey = words.join('\0')
-
-  // Пересчитываем замеры виртуальных строк при изменении чипов, групп, отступов и раскрытия,
-  // асинхронно через rAF, чтобы не вызывать рекурсивный цикл обновлений в React.
+  // При изменении отступа сверху (открылись фильтры/баннеры) обновляем смещение виртуализатора.
   useEffect(() => {
+    if (!useVirtual) return
     const raf = requestAnimationFrame(() => virtualizer.measure())
     return () => cancelAnimationFrame(raf)
-  }, [virtualizer, notes, noteCards, groups, wordsKey, offset, expandedIds, selectMode])
+  }, [useVirtual, virtualizer, offset])
+
+  const renderRow = (index: number, virtualStart?: number) => {
+    const note = notes[index]
+    const groupHeading = groups?.[index] ?? null
+    const cardsOfNote = noteCards?.get(note.id) ?? []
+    const shownCards = cardsOfNote.slice(0, 3)
+    const extraCards = cardsOfNote.length - shownCards.length
+    const tags = noteTags(note)
+    const shownTags = tags.slice(0, 3)
+    const extraTags = tags.length - shownTags.length
+    const taskLike = isTaskLike(note)
+    const done = isNoteDone(note)
+    const future = isFutureNote(note, now)
+    const overdue = isOverdueTask(note, now)
+    const selected = Boolean(selectedIds?.has(note.id))
+    const previewing = activeId === note.id
+    const expanded = expandedIds.has(note.id)
+    const canExpand = words.length === 0 && isExpandable(note.text)
+    const swipeDx = swipeState?.id === note.id ? swipeState.dx : 0
+    const canSwipe = !selectMode && Boolean(onSwipeReview || onSwipeArchive)
+    const rowClass = [
+      'row',
+      future && !done ? 'is-future' : '',
+      overdue ? 'is-overdue' : '',
+      done ? 'is-done' : '',
+      selected ? 'is-selected' : '',
+      previewing ? 'is-previewing' : '',
+      note.color ? `note-color-${note.color}` : '',
+    ]
+      .filter(Boolean)
+      .join(' ')
+    const checklist = note.checklist ?? []
+    const checkDone = checklist.filter((c) => c.done).length
+    const transform =
+      virtualStart !== undefined
+        ? `translateY(${virtualStart - virtualizer.options.scrollMargin}px)${swipeDx ? ` translateX(${swipeDx}px)` : ''}`
+        : swipeDx
+          ? `translateX(${swipeDx}px)`
+          : undefined
+    return (
+      <a
+        key={note.id}
+        href={`#/note/${encodeURIComponent(note.id)}`}
+        data-index={index}
+        ref={virtualStart !== undefined ? virtualizer.measureElement : undefined}
+        className={rowClass}
+        style={transform ? { transform } : undefined}
+        onClick={(e) => {
+          if (suppressClickIdRef.current === note.id) {
+            e.preventDefault()
+            suppressClickIdRef.current = null
+            return
+          }
+          if (selectMode && onToggleSelect) {
+            e.preventDefault()
+            onToggleSelect(note.id)
+            return
+          }
+          if (
+            onPreviewNote &&
+            typeof window !== 'undefined' &&
+            window.matchMedia?.('(min-width: 960px)').matches
+          ) {
+            e.preventDefault()
+            onPreviewNote(note)
+          }
+        }}
+        onTouchStart={(e) => {
+          if (!canSwipe) return
+          const t = e.changedTouches[0]
+          if (t) touchRef.current = { id: note.id, x: t.clientX, y: t.clientY, active: false }
+        }}
+        onTouchMove={(e) => {
+          const cur = touchRef.current
+          if (!cur || cur.id !== note.id) return
+          const t = e.changedTouches[0]
+          if (!t) return
+          const dx = t.clientX - cur.x
+          const dy = t.clientY - cur.y
+          if (!cur.active) {
+            if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
+              touchRef.current = null
+              return
+            }
+            if (Math.abs(dx) < 16) return
+            cur.active = true
+          }
+          const clamped = Math.max(-88, Math.min(88, dx))
+          setSwipeState({ id: note.id, dx: clamped })
+        }}
+        onTouchEnd={() => {
+          const cur = touchRef.current
+          touchRef.current = null
+          const dx = swipeState?.id === note.id ? swipeState.dx : 0
+          setSwipeState(null)
+          if (!cur || cur.id !== note.id || !cur.active) return
+          if (Math.abs(dx) >= 72) {
+            suppressClickIdRef.current = note.id
+            if (dx > 0) onSwipeReview?.(note)
+            else onSwipeArchive?.(note)
+          }
+        }}
+      >
+        {groupHeading && <div className="row-group">{groupHeading}</div>}
+        <div className="row-card">
+          {swipeDx > 24 && (
+            <div className="row-swipe-hint right">
+              {isUnreviewed(note) ? '✓ Разобрано' : '↺ Вернуть в неразобранные'}
+            </div>
+          )}
+          {swipeDx < -24 && (
+            <div className="row-swipe-hint left">
+              {typeof note.archivedAt === 'number' ? 'Из архива' : 'В архив'}
+            </div>
+          )}
+          <div className="row-body">
+            {selectMode && (
+              <input
+                type="checkbox"
+                className="row-select-check"
+                checked={selected}
+                aria-label="Выбрать запись"
+                onChange={() => onToggleSelect?.(note.id)}
+                onClick={(e) => e.stopPropagation()}
+              />
+            )}
+            {taskLike && !selectMode && (
+              <button
+                type="button"
+                className={done ? 'task-check done' : 'task-check'}
+                aria-label={done ? 'Снять отметку выполнения' : 'Отметить выполненной'}
+                aria-pressed={done}
+                onClick={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  triggerHaptic('success')
+                  void toggleNoteDone(note.id)
+                }}
+              >
+                {done ? '✓' : ''}
+              </button>
+            )}
+            <div className="row-content">
+              {note.title && <div className="row-title">{note.title}</div>}
+              <div
+                className={[
+                  'row-text',
+                  words.length > 0 ? 'searching' : '',
+                  expanded ? 'expanded' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+              >
+                <RowText text={note.text} words={words} />
+              </div>
+              {canExpand && (
+                <button
+                  type="button"
+                  className="row-expand-btn"
+                  onClick={(e) => {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    toggleExpand(note.id)
+                  }}
+                >
+                  {expanded ? 'Свернуть' : 'Показать полностью'}
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="row-meta">
+            {note.pinned && (
+              <span className="pin-pill" title="Закреплено" aria-label="Закреплено">
+                <Icon name="pin" size={13} />
+              </span>
+            )}
+            {note.priority && note.priority !== 'normal' && (
+              <span className={`priority-pill ${note.priority}`}>
+                {note.priority === 'high' ? '! ' : ''}
+                {NOTE_PRIORITY_LABELS[note.priority]}
+              </span>
+            )}
+            {isUnreviewed(note) && (
+              <span className="unreviewed-dot" title="Не разобрано" aria-label="Не разобрано" />
+            )}
+            {note.kind && note.kind !== 'note' && (
+              <span className={`kind-pill kind-${note.kind}`}>{NOTE_KIND_LABELS[note.kind]}</span>
+            )}
+            <span className={isApproximate(note) ? 'when approx' : 'when'}>
+              {describeEvent(note.event, now)}
+            </span>
+            {overdue && <span className="overdue-pill">Просрочено</span>}
+            {future && !done && !overdue && <span className="future-pill">Впереди</span>}
+            {checklist.length > 0 && (
+              <span className="check-pill">
+                <Icon name="check-square" size={12} /> {checkDone}/{checklist.length}
+              </span>
+            )}
+            {note.repeat && (
+              <span className="check-pill" title={`Повтор: ${REPEAT_LABELS[note.repeat]}`}>
+                ↻ {REPEAT_LABELS[note.repeat]}
+              </span>
+            )}
+            {note.conflictOf && <span className="role">копия при конфликте</span>}
+            {roles?.get(note.id) && (
+              <span className="role">{ROLE_LABELS_LOWER[roles.get(note.id)!]}</span>
+            )}
+            {shownCards.map((entry) => (
+              <button
+                key={entry.card.id}
+                type="button"
+                className={`row-card-chip ${entry.card.kind}`}
+                onClick={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  openFeedWithCard(entry.card)
+                }}
+              >
+                {entry.card.name}
+              </button>
+            ))}
+            {extraCards > 0 && <span className="row-card-chip more">+{extraCards}</span>}
+            {shownTags.map((tag) => (
+              <button
+                key={tag}
+                type="button"
+                className="tag-pill"
+                onClick={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  openFeedWithTag(tag)
+                }}
+              >
+                #{tag}
+              </button>
+            ))}
+            {extraTags > 0 && <span className="row-card-chip more">+#{extraTags}</span>}
+          </div>
+        </div>
+      </a>
+    )
+  }
 
   return (
-    <div ref={listRef} className="list" style={{ height: virtualizer.getTotalSize() }}>
-      {virtualizer.getVirtualItems().map((item) => {
-        const note = notes[item.index]
-        const groupHeading = groups?.[item.index] ?? null
-        const cardsOfNote = noteCards?.get(note.id) ?? []
-        const shownCards = cardsOfNote.slice(0, 3)
-        const extraCards = cardsOfNote.length - shownCards.length
-        const tags = noteTags(note)
-        const shownTags = tags.slice(0, 3)
-        const extraTags = tags.length - shownTags.length
-        const taskLike = isTaskLike(note)
-        const done = isNoteDone(note)
-        const future = isFutureNote(note, now)
-        const overdue = isOverdueTask(note, now)
-        const selected = Boolean(selectedIds?.has(note.id))
-        const previewing = activeId === note.id
-        const expanded = expandedIds.has(note.id)
-        const canExpand = words.length === 0 && isExpandable(note.text)
-        const swipeDx = swipeState?.id === note.id ? swipeState.dx : 0
-        const canSwipe = !selectMode && Boolean(onSwipeReview || onSwipeArchive)
-        const rowClass = [
-          'row',
-          future && !done ? 'is-future' : '',
-          overdue ? 'is-overdue' : '',
-          done ? 'is-done' : '',
-          selected ? 'is-selected' : '',
-          previewing ? 'is-previewing' : '',
-          note.color ? `note-color-${note.color}` : '',
-        ]
-          .filter(Boolean)
-          .join(' ')
-        const checklist = note.checklist ?? []
-        const checkDone = checklist.filter((c) => c.done).length
-        return (
-          <a
-            key={note.id}
-            href={`#/note/${encodeURIComponent(note.id)}`}
-            data-index={item.index}
-            ref={virtualizer.measureElement}
-            className={rowClass}
-            style={{
-              transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)${swipeDx ? ` translateX(${swipeDx}px)` : ''}`,
-            }}
-            onClick={(e) => {
-              if (suppressClickIdRef.current === note.id) {
-                e.preventDefault()
-                suppressClickIdRef.current = null
-                return
-              }
-              if (selectMode && onToggleSelect) {
-                e.preventDefault()
-                onToggleSelect(note.id)
-                return
-              }
-              if (
-                onPreviewNote &&
-                typeof window !== 'undefined' &&
-                window.matchMedia?.('(min-width: 960px)').matches
-              ) {
-                e.preventDefault()
-                onPreviewNote(note)
-              }
-            }}
-            onTouchStart={(e) => {
-              if (!canSwipe) return
-              const t = e.changedTouches[0]
-              if (t) touchRef.current = { id: note.id, x: t.clientX, y: t.clientY, active: false }
-            }}
-            onTouchMove={(e) => {
-              const cur = touchRef.current
-              if (!cur || cur.id !== note.id) return
-              const t = e.changedTouches[0]
-              if (!t) return
-              const dx = t.clientX - cur.x
-              const dy = t.clientY - cur.y
-              if (!cur.active) {
-                if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
-                  touchRef.current = null
-                  return
-                }
-                if (Math.abs(dx) < 16) return
-                cur.active = true
-              }
-              const clamped = Math.max(-88, Math.min(88, dx))
-              setSwipeState({ id: note.id, dx: clamped })
-            }}
-            onTouchEnd={() => {
-              const cur = touchRef.current
-              touchRef.current = null
-              const dx = swipeState?.id === note.id ? swipeState.dx : 0
-              setSwipeState(null)
-              if (!cur || cur.id !== note.id || !cur.active) return
-              if (Math.abs(dx) >= 72) {
-                suppressClickIdRef.current = note.id
-                if (dx > 0) onSwipeReview?.(note)
-                else onSwipeArchive?.(note)
-              }
-            }}
-          >
-            {groupHeading && <div className="row-group">{groupHeading}</div>}
-            <div className="row-card">
-              {swipeDx > 24 && (
-                <div className="row-swipe-hint right">
-                  {isUnreviewed(note) ? '✓ Разобрано' : '↺ Вернуть в неразобранные'}
-                </div>
-              )}
-              {swipeDx < -24 && (
-                <div className="row-swipe-hint left">
-                  {typeof note.archivedAt === 'number' ? 'Из архива' : 'В архив'}
-                </div>
-              )}
-              <div className="row-body">
-                {selectMode && (
-                  <input
-                    type="checkbox"
-                    className="row-select-check"
-                    checked={selected}
-                    aria-label="Выбрать запись"
-                    onChange={() => onToggleSelect?.(note.id)}
-                    onClick={(e) => e.stopPropagation()}
-                  />
-                )}
-                {taskLike && !selectMode && (
-                  <button
-                    type="button"
-                    className={done ? 'task-check done' : 'task-check'}
-                    aria-label={done ? 'Снять отметку выполнения' : 'Отметить выполненной'}
-                    aria-pressed={done}
-                    onClick={(e) => {
-                      e.preventDefault()
-                      e.stopPropagation()
-                      triggerHaptic('success')
-                      void toggleNoteDone(note.id)
-                    }}
-                  >
-                    {done ? '✓' : ''}
-                  </button>
-                )}
-                <div className="row-content">
-                  {note.title && <div className="row-title">{note.title}</div>}
-                  <div
-                    className={[
-                      'row-text',
-                      words.length > 0 ? 'searching' : '',
-                      expanded ? 'expanded' : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' ')}
-                  >
-                    <RowText text={note.text} words={words} />
-                  </div>
-                  {canExpand && (
-                    <button
-                      type="button"
-                      className="row-expand-btn"
-                      onClick={(e) => {
-                        e.preventDefault()
-                        e.stopPropagation()
-                        toggleExpand(note.id)
-                      }}
-                    >
-                      {expanded ? 'Свернуть' : 'Показать полностью'}
-                    </button>
-                  )}
-                </div>
-              </div>
-              <div className="row-meta">
-                {note.pinned && (
-                  <span className="pin-pill" title="Закреплено">
-                    📌
-                  </span>
-                )}
-                {note.priority && note.priority !== 'normal' && (
-                  <span className={`priority-pill ${note.priority}`}>
-                    {note.priority === 'high' ? '! ' : ''}
-                    {NOTE_PRIORITY_LABELS[note.priority]}
-                  </span>
-                )}
-                {isUnreviewed(note) && (
-                  <span className="unreviewed-dot" title="Не разобрано" aria-label="Не разобрано" />
-                )}
-                {note.kind && note.kind !== 'note' && (
-                  <span className={`kind-pill kind-${note.kind}`}>
-                    {NOTE_KIND_LABELS[note.kind]}
-                  </span>
-                )}
-                <span className={isApproximate(note) ? 'when approx' : 'when'}>
-                  {describeEvent(note.event, now)}
-                </span>
-                {overdue && <span className="overdue-pill">Просрочено</span>}
-                {future && !done && !overdue && <span className="future-pill">Впереди</span>}
-                {checklist.length > 0 && (
-                  <span className="check-pill">
-                    ☑ {checkDone}/{checklist.length}
-                  </span>
-                )}
-                {note.repeat && (
-                  <span className="check-pill" title={`Повтор: ${REPEAT_LABELS[note.repeat]}`}>
-                    ↻ {REPEAT_LABELS[note.repeat]}
-                  </span>
-                )}
-                {note.conflictOf && <span className="role">копия при конфликте</span>}
-                {roles?.get(note.id) && (
-                  <span className="role">{ROLE_LABELS_LOWER[roles.get(note.id)!]}</span>
-                )}
-                {shownCards.map((entry) => (
-                  <button
-                    key={entry.card.id}
-                    type="button"
-                    className={`row-card-chip ${entry.card.kind}`}
-                    onClick={(e) => {
-                      e.preventDefault()
-                      e.stopPropagation()
-                      openFeedWithCard(entry.card)
-                    }}
-                  >
-                    {entry.card.name}
-                  </button>
-                ))}
-                {extraCards > 0 && <span className="row-card-chip more">+{extraCards}</span>}
-                {shownTags.map((tag) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    className="tag-pill"
-                    onClick={(e) => {
-                      e.preventDefault()
-                      e.stopPropagation()
-                      openFeedWithTag(tag)
-                    }}
-                  >
-                    #{tag}
-                  </button>
-                ))}
-                {extraTags > 0 && <span className="row-card-chip more">+#{extraTags}</span>}
-              </div>
-            </div>
-          </a>
-        )
-      })}
+    <div
+      ref={listRef}
+      className={useVirtual ? 'list virtual' : 'list'}
+      style={useVirtual ? { height: virtualizer.getTotalSize() } : undefined}
+    >
+      {useVirtual
+        ? virtualizer.getVirtualItems().map((item) => renderRow(item.index, item.start))
+        : notes.map((_, index) => renderRow(index))}
     </div>
   )
 }

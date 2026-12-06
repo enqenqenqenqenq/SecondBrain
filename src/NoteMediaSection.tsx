@@ -9,6 +9,7 @@ import {
 } from './media'
 import type { ActiveVoiceRecording } from './media'
 import type { NoteAttachment } from './storage'
+import { Icon } from './Icons'
 import './NoteCard.css'
 import './NoteMediaSection.css'
 
@@ -170,7 +171,13 @@ export default function NoteMediaSection({
             disabled={busy || recording}
             onClick={() => fileRef.current?.click()}
           >
-            {busy && !recording ? 'Сжимаю…' : '📷 Фото / скриншот'}
+            {busy && !recording ? (
+              'Сжимаю…'
+            ) : (
+              <>
+                <Icon name="camera" size={14} /> Фото / скриншот
+              </>
+            )}
           </button>
           <input
             ref={fileRef}
@@ -188,7 +195,15 @@ export default function NoteMediaSection({
               disabled={busy}
               onClick={() => void toggleAudioRecording()}
             >
-              {recording ? `⏹ Стоп (${formatAudioDuration(recordSec)})` : '🎙 Голосовая заметка'}
+              {recording ? (
+                <>
+                  <Icon name="stop" size={14} /> Стоп ({formatAudioDuration(recordSec)})
+                </>
+              ) : (
+                <>
+                  <Icon name="mic" size={14} /> Голосовая заметка
+                </>
+              )}
             </button>
           )}
         </div>

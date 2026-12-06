@@ -1,14 +1,15 @@
-import type { RefObject } from 'react'
+import type { ReactNode, RefObject } from 'react'
+import { Icon } from './Icons'
 import { applyTextFormat } from './richText'
 import type { FormatAction } from './richText'
 import './FormatToolbar.css'
 
-const BUTTONS: { action: FormatAction; label: string; title: string }[] = [
+const BUTTONS: { action: FormatAction; label: ReactNode; title: string }[] = [
   { action: 'bold', label: 'Ж', title: 'Жирный (**текст**)' },
   { action: 'italic', label: 'К', title: 'Курсив (*текст*)' },
   { action: 'bullet', label: '•', title: 'Маркированный список (- )' },
   { action: 'quote', label: '❝', title: 'Цитата (> )' },
-  { action: 'link', label: '🔗', title: 'Ссылка [текст](url)' },
+  { action: 'link', label: <Icon name="link" size={14} />, title: 'Ссылка [текст](url)' },
   { action: 'noteLink', label: '[[]]', title: 'Ссылка на запись [[название]]' },
 ]
 

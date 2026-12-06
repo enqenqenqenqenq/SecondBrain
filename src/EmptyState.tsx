@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import './EmptyState.css'
 
 // Оформленное пустое состояние с иконкой, текстом и опциональной кнопкой действия
@@ -9,7 +10,7 @@ export default function EmptyState({
   actionHref,
   onAction,
 }: {
-  icon: string
+  icon: ReactNode
   title: string
   description?: string
   actionLabel?: string

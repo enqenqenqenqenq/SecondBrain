@@ -92,14 +92,27 @@ function loadScript(): Promise<GoogleOAuth> {
     const script = document.createElement('script')
     script.src = SCRIPT
     script.async = true
+    const timer = setTimeout(() => {
+      loading = null
+      script.remove()
+      reject(
+        new AuthError('timeout', 'Не удалось загрузить вход Google вовремя. Проверьте соединение'),
+      )
+    }, SILENT_TIMEOUT)
     script.onload = () => {
+      clearTimeout(timer)
       const oauth = (window as unknown as { google?: { accounts?: { oauth2?: GoogleOAuth } } })
         .google?.accounts?.oauth2
       if (oauth) resolve(oauth)
-      else reject(new AuthError('blocked', 'Библиотека входа Google не запустилась'))
+      else {
+        loading = null
+        reject(new AuthError('blocked', 'Библиотека входа Google не запустилась'))
+      }
     }
     script.onerror = () => {
+      clearTimeout(timer)
       loading = null
+      script.remove()
       reject(
         new AuthError('blocked', 'Не удалось загрузить вход Google. Проверьте сеть и блокировщики'),
       )

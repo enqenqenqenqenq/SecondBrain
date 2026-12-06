@@ -4,6 +4,7 @@ import { dueReminders } from './reminders'
 import { describeEvent, toggleNoteDone } from './storage'
 import { useNotes } from './useNotes'
 import { useNow } from './useNow'
+import { Icon } from './Icons'
 import './ReminderBanner.css'
 
 const SNOOZE_KEY = 'sbReminderSnooze'
@@ -72,7 +73,15 @@ export default function ReminderBanner() {
     <aside className="rem-banner" aria-label="Напоминание">
       <div className="rem-main">
         <span className="rem-badge">
-          {first.kind === 'agreement' ? '🤝 Договорённость' : '🔔 Напоминание'}
+          {first.kind === 'agreement' ? (
+            <>
+              <Icon name="handshake" size={13} /> Договорённость
+            </>
+          ) : (
+            <>
+              <Icon name="bell" size={13} /> Напоминание
+            </>
+          )}
           {due.length > 1 ? ` · ещё ${due.length - 1}` : ''}
         </span>
         <a className="rem-link" href={`#/note/${encodeURIComponent(first.id)}`}>

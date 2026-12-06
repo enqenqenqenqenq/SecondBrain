@@ -24,6 +24,7 @@ import { useCards } from './useCards'
 import { useNotes } from './useNotes'
 import { useNow } from './useNow'
 import { isVoiceInputSupported, startVoiceDictation } from './voiceInput'
+import { Icon } from './Icons'
 import './QuickEntry.css'
 
 type Notice =
@@ -208,19 +209,27 @@ export default function QuickEntry() {
 
   return (
     <main className="quick">
-      <TopBar
-        title={SCREEN_TITLES.quickEntry}
-        right={
-          <button
-            type="button"
-            className="quick-expand-btn"
-            onClick={expandToFull}
-            title={TOOLTIPS.expandFull}
-          >
-            Обычная →
-          </button>
-        }
-      />
+      <TopBar title={SCREEN_TITLES.quickEntry} />
+
+      <div className="entry-mode-switch" role="navigation" aria-label="Формат записи">
+        <button type="button" className="entry-mode-btn" aria-current="page">
+          <strong>
+            <Icon name="zap" size={14} /> Быстрая
+          </strong>
+          <span>Мысль за секунду</span>
+        </button>
+        <button
+          type="button"
+          className="entry-mode-btn"
+          onClick={expandToFull}
+          title={TOOLTIPS.expandFull}
+        >
+          <strong>
+            <Icon name="file-text" size={14} /> Обычная
+          </strong>
+          <span>Поля, чек-лист, фото</span>
+        </button>
+      </div>
 
       <p className="quick-greeting">{timeOfDayGreeting(now, 'entry')}</p>
 
@@ -333,7 +342,15 @@ export default function QuickEntry() {
               title={dictating ? TOOLTIPS.voiceStop : TOOLTIPS.voiceStart}
               onClick={toggleVoice}
             >
-              {dictating ? '⏹ Стоп' : '🎤 Голос'}
+              {dictating ? (
+                <>
+                  <Icon name="stop" size={14} /> Стоп
+                </>
+              ) : (
+                <>
+                  <Icon name="mic" size={14} /> Голос
+                </>
+              )}
             </button>
           )}
         </div>

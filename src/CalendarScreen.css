@@ -354,7 +354,11 @@
 .cal-filter-chip,
 .cal-filter-select,
 .cal-jump-select {
-  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  box-sizing: border-box;
+  height: 32px;
   padding: 0 10px;
   font: inherit;
   font-size: 12px;
@@ -450,9 +454,12 @@
 }
 
 .cal-move-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   font: inherit;
   font-size: 14px;

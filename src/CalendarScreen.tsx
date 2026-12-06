@@ -21,6 +21,7 @@ import TopBar from './TopBar'
 import { useCards, useNoteCards } from './useCards'
 import { useNotes } from './useNotes'
 import { useNow } from './useNow'
+import { Icon } from './Icons'
 import './CalendarScreen.css'
 
 const MONTH_TITLES = [
@@ -62,7 +63,7 @@ function DayItems({
     <div className="cal-day-items">
       {birthdays.map((b) => (
         <a key={b.id} className="cal-bday-row" href={`#/card/${encodeURIComponent(b.id)}`}>
-          <span aria-hidden="true">🎂</span>
+          <Icon name="cake" size={15} />
           <span>
             День рождения: <strong>{b.name}</strong>
           </span>
@@ -588,8 +589,13 @@ export default function CalendarScreen({ initialDate }: { initialDate?: string }
               </div>
               {selectedCell.notes.length === 0 && selectedCell.birthdays.length === 0 ? (
                 <EmptyState
-                  icon="📅"
-                  title="На этот день ничего не запланировано"
+                  icon={<Icon name="calendar" size={32} />}
+                  title={
+                    selectedCell.key <
+                    toDateKey(now.getFullYear(), now.getMonth() + 1, now.getDate())
+                      ? 'В этот день ничего не было'
+                      : 'На этот день ничего не запланировано'
+                  }
                   actionLabel="+ На этот день"
                   onAction={addOnSelectedDay}
                 />
@@ -690,7 +696,7 @@ export default function CalendarScreen({ initialDate }: { initialDate?: string }
                         className="cal-week-chip bday"
                         href={`#/card/${encodeURIComponent(b.id)}`}
                       >
-                        🎂 {b.name}
+                        <Icon name="cake" size={12} /> {b.name}
                       </a>
                     ))}
                     {wd.allDay.map((n) => (

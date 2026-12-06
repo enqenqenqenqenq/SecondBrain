@@ -13,6 +13,7 @@ import {
 import type { Note } from './storage'
 import TopBar from './TopBar'
 import { useNow } from './useNow'
+import { Icon } from './Icons'
 import './TrashScreen.css'
 
 export default function TrashScreen() {
@@ -90,7 +91,7 @@ export default function TrashScreen() {
 
       {deleted === null ? null : deleted.length === 0 ? (
         <EmptyState
-          icon="🗑️"
+          icon={<Icon name="trash" size={32} />}
           title="Корзина пуста"
           description="Удалённые записи будут храниться здесь 30 дней перед окончательной очисткой."
           actionLabel="Вернуться в ленту"

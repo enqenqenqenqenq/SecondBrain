@@ -57,6 +57,7 @@ import TimeSheet from './TimeSheet'
 import { useCardFeed, useCards, useNoteCards } from './useCards'
 import { useNotes } from './useNotes'
 import { useNow } from './useNow'
+import { Icon } from './Icons'
 import './Feed.css'
 
 const feedSearchIndex = new NoteSearchIndex()
@@ -122,6 +123,13 @@ export default function Feed() {
   const [searchFocused, setSearchFocused] = useState(false)
   const [searchHistory, setSearchHistory] = useState<string[]>(getSearchHistory)
   const [customPresets, setCustomPresets] = useState<SavedFilterPreset[]>(getSavedPresets)
+  const [presetFormOpen, setPresetFormOpen] = useState(false)
+  const [presetName, setPresetName] = useState('')
+  const [presetTag, setPresetTag] = useState('')
+  const [presetQuery, setPresetQuery] = useState('')
+  const [presetScope, setPresetScope] = useState<FeedScope>('all')
+  const [presetUnreviewed, setPresetUnreviewed] = useState(false)
+  const [presetUnlinked, setPresetUnlinked] = useState(false)
   const cards = useCards()
   const noteCards = useNoteCards()
   // Если выбранную карточку удалили, фильтр по ней не действует
@@ -354,33 +362,49 @@ export default function Feed() {
     changePlace(null)
   }
 
-  function saveCurrentPreset() {
-    const parts = [
+  function openPresetCreator() {
+    if (presetFormOpen) {
+      setPresetFormOpen(false)
+      return
+    }
+    const suggested = [
       query.trim(),
       tag ? `#${tag}` : '',
-      personIds.length > 0
-        ? personIds
-            .map((id) => nameOf(id, ''))
-            .filter(Boolean)
-            .join(' + ')
-        : '',
-      placeId ? nameOf(placeId, '') : '',
       unlinkedOnly ? 'Без связей' : '',
       unreviewed ? 'Неразобранные' : '',
       scope !== 'all' ? (SCOPE_OPTIONS.find((o) => o.value === scope)?.label ?? '') : '',
-    ].filter(Boolean)
-    const label = parts.join(' · ').slice(0, 34) || 'Подборка'
-    setCustomPresets(
-      saveFilterPreset({
-        label,
-        query,
-        scope,
-        unreviewed,
-        unlinkedOnly,
-        tag,
-        sort,
-      }),
-    )
+    ]
+      .filter(Boolean)
+      .join(' · ')
+      .slice(0, 34)
+    setPresetName(suggested)
+    setPresetTag(tag ?? '')
+    setPresetQuery(query)
+    setPresetScope(scope)
+    setPresetUnreviewed(unreviewed)
+    setPresetUnlinked(unlinkedOnly)
+    setPresetFormOpen(true)
+  }
+
+  function submitCustomPreset() {
+    const cleanName = presetName.trim()
+    if (!cleanName) return
+    const cleanTag = presetTag.trim().replace(/^#/, '') || null
+    const nextPreset = {
+      label: cleanName.slice(0, 34),
+      query: presetQuery.trim(),
+      scope: presetScope,
+      unreviewed: presetUnreviewed,
+      unlinkedOnly: presetUnlinked,
+      tag: cleanTag,
+      sort,
+    }
+    const nextPresets = saveFilterPreset(nextPreset)
+    setCustomPresets(nextPresets)
+    const created = nextPresets[nextPresets.length - 1]
+    if (created) applyPreset(created)
+    setPresetFormOpen(false)
+    setPresetName('')
   }
 
   function openRandom() {
@@ -607,7 +631,7 @@ export default function Feed() {
             </button>
           </div>
 
-          <div className="preset-bar" role="group" aria-label="Быстрые подборки">
+          <div className="preset-bar" role="group" aria-label="Категории и подборки">
             {[...BUILTIN_PRESETS, ...customPresets].map((preset) => (
               <span key={preset.id} className="filter-group">
                 <button type="button" className="preset-chip" onClick={() => applyPreset(preset)}>
@@ -617,7 +641,7 @@ export default function Feed() {
                   <button
                     type="button"
                     className="preset-del"
-                    aria-label={`Удалить подборку ${preset.label}`}
+                    aria-label={`Удалить категорию ${preset.label}`}
                     onClick={() => setCustomPresets(deleteFilterPreset(preset.id))}
                   >
                     ×
@@ -625,12 +649,98 @@ export default function Feed() {
                 )}
               </span>
             ))}
-            {activeCount > 0 && (
-              <button type="button" className="preset-save" onClick={saveCurrentPreset}>
-                + Сохранить фильтр
-              </button>
-            )}
+            <button
+              type="button"
+              className="preset-save"
+              aria-expanded={presetFormOpen}
+              onClick={openPresetCreator}
+            >
+              {presetFormOpen ? 'Скрыть' : '+ Своя категория'}
+            </button>
           </div>
+
+          {presetFormOpen && (
+            <form
+              className="preset-creator"
+              onSubmit={(e) => {
+                e.preventDefault()
+                submitCustomPreset()
+              }}
+            >
+              <div className="preset-creator-row">
+                <input
+                  type="text"
+                  className="preset-creator-input"
+                  placeholder="Название категории (например, Работа)"
+                  value={presetName}
+                  onChange={(e) => setPresetName(e.target.value)}
+                  required
+                />
+                <input
+                  type="text"
+                  className="preset-creator-input"
+                  placeholder="Тег (необязательно)"
+                  value={presetTag}
+                  onChange={(e) => setPresetTag(e.target.value)}
+                />
+              </div>
+              <div className="preset-creator-row">
+                <input
+                  type="text"
+                  className="preset-creator-input"
+                  placeholder="Слово в тексте (необязательно)"
+                  value={presetQuery}
+                  onChange={(e) => setPresetQuery(e.target.value)}
+                />
+                <select
+                  className="preset-creator-select"
+                  aria-label="Раздел для категории"
+                  value={presetScope}
+                  onChange={(e) => setPresetScope(e.target.value as FeedScope)}
+                >
+                  {SCOPE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="preset-creator-flags">
+                <label className="preset-creator-check">
+                  <input
+                    type="checkbox"
+                    checked={presetUnreviewed}
+                    onChange={(e) => setPresetUnreviewed(e.target.checked)}
+                  />
+                  <span>Только неразобранные</span>
+                </label>
+                <label className="preset-creator-check">
+                  <input
+                    type="checkbox"
+                    checked={presetUnlinked}
+                    onChange={(e) => setPresetUnlinked(e.target.checked)}
+                  />
+                  <span>Без людей и мест</span>
+                </label>
+              </div>
+              <div className="preset-creator-actions">
+                <button
+                  type="submit"
+                  className="preset-creator-submit"
+                  disabled={!presetName.trim()}
+                >
+                  Создать категорию
+                </button>
+                <button
+                  type="button"
+                  className="preset-creator-cancel"
+                  onClick={() => setPresetFormOpen(false)}
+                >
+                  Отмена
+                </button>
+              </div>
+            </form>
+          )}
 
           {allTags.length > 0 && (
             <div className="tag-bar" role="group" aria-label="Фильтр по тегам">
@@ -659,7 +769,7 @@ export default function Feed() {
                 title="Переименовать, объединить или покрасить теги"
                 onClick={() => setTagManagerOpen(true)}
               >
-                Теги ⚙
+                <Icon name="settings" size={13} /> Теги
               </button>
             </div>
           )}
@@ -815,7 +925,9 @@ export default function Feed() {
             {morningDigest.birthdays.map((b) => (
               <li key={b.id} className="plan-row">
                 <a className="plan-main" href={`#/card/${encodeURIComponent(b.id)}`}>
-                  <span className="plan-title">🎂 День рождения: {b.name}</span>
+                  <span className="plan-title">
+                    <Icon name="cake" size={14} /> День рождения: {b.name}
+                  </span>
                 </a>
               </li>
             ))}
@@ -1052,7 +1164,7 @@ export default function Feed() {
       )}
       {nothingFound && (
         <EmptyState
-          icon="🔍"
+          icon={<Icon name="search" size={32} />}
           title={onlyUnreviewed ? EMPTY_COPY.feedAllReviewed : EMPTY_COPY.feedNoResults}
           description={
             onlyUnreviewed

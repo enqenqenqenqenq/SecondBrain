@@ -26,6 +26,7 @@ import type { Card, CardKind, CardStats } from './storage'
 import { useCards, useNoteCards } from './useCards'
 import { useNotes } from './useNotes'
 import { useNow } from './useNow'
+import { Icon } from './Icons'
 import './Dossier.css'
 
 const NOTES: [string, string, string] = ['запись', 'записи', 'записей']
@@ -667,7 +668,7 @@ export default function DossierList() {
       {cards === null && <ScreenSkeleton />}
       {shown?.length === 0 && (
         <EmptyState
-          icon={kind === 'person' ? '👤' : '📍'}
+          icon={<Icon name={kind === 'person' ? 'person' : 'place'} size={32} />}
           title={
             cards && cards.some((c) => c.kind === kind)
               ? EMPTY_COPY.dossierSearchEmpty

@@ -11,6 +11,7 @@ import {
 } from './storage'
 import type { CardOfNote, Note } from './storage'
 import { noteTags } from './tags'
+import { Icon } from './Icons'
 import './NotePreviewPane.css'
 
 function PreviewInline({
@@ -215,7 +216,7 @@ export default function NotePreviewPane({
           className={note.pinned ? 'note-tool active' : 'note-tool'}
           onClick={() => void updateNote(note.id, { pinned: !note.pinned })}
         >
-          {note.pinned ? '📌 Закреплено' : '📌 Закрепить'}
+          <Icon name="pin" size={14} /> {note.pinned ? 'Закреплено' : 'Закрепить'}
         </button>
         <button
           type="button"

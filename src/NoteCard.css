@@ -290,8 +290,9 @@
 .note-tool {
   display: inline-flex;
   align-items: center;
+  gap: 6px;
   box-sizing: border-box;
-  height: 30px;
+  height: 32px;
   padding: 0 12px;
   font: inherit;
   font-size: 13px;

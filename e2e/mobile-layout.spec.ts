@@ -45,6 +45,17 @@ async function assertNoLayoutOverlaps(page: Page, screenName: string) {
       saveRect.top < vh,
     )
 
+    const listRows = Array.from(document.querySelectorAll<HTMLElement>('.list .row'))
+      .map((el) => el.getBoundingClientRect())
+      .filter((r) => r.height > 0)
+      .sort((a, b) => a.top - b.top)
+    let listRowOverlap = false
+    for (let i = 1; i < listRows.length; i++) {
+      if (listRows[i - 1].bottom > listRows[i].top + 1) {
+        listRowOverlap = true
+      }
+    }
+
     return {
       vw,
       scrollW,
@@ -52,6 +63,7 @@ async function assertNoLayoutOverlaps(page: Page, screenName: string) {
       navOverflows,
       navItemOverlap,
       saveCoveredByNav,
+      listRowOverlap,
     }
   })
 
@@ -60,6 +72,7 @@ async function assertNoLayoutOverlaps(page: Page, screenName: string) {
   expect(report.navOverflows, `${screenName}: BottomNav overflows viewport`).toBe(false)
   expect(report.navItemOverlap, `${screenName}: BottomNav links overlap`).toBe(false)
   expect(report.saveCoveredByNav, `${screenName}: save button covered by BottomNav`).toBe(false)
+  expect(report.listRowOverlap, `${screenName}: NoteList rows overlap`).toBe(false)
 }
 
 test.describe('Мобильная вёрстка 360×800 без наложений', () => {

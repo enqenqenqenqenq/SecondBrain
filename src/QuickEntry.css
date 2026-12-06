@@ -82,18 +82,23 @@
 
 .chip-row {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
 }
 
 .chip {
-  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-height: 34px;
   max-width: 100%;
-  padding: 5px 12px;
+  padding: 4px 12px;
   overflow-wrap: anywhere;
   text-align: left;
   font: inherit;
-  font-size: 14px;
+  font-size: 13px;
   color: var(--text);
   cursor: pointer;
   background: var(--surface);
@@ -113,8 +118,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  box-sizing: border-box;
+  width: 34px;
+  height: 34px;
   padding: 0;
   font: inherit;
   font-size: 16px;
@@ -229,7 +235,11 @@
 }
 
 .notice button {
-  padding: 8px 0 8px 16px;
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 36px;
+  padding: 0 8px;
   font: inherit;
   font-weight: 700;
   color: var(--toast-link);
@@ -287,6 +297,7 @@
 .notice-link {
   display: inline-flex;
   align-items: center;
-  min-height: 36px;
-  padding: 0 4px;
+  box-sizing: border-box;
+  height: 36px;
+  padding: 0 8px;
 }

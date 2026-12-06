@@ -54,7 +54,17 @@ import './Settings.css'
 
 const SOURCE_URL = 'https://github.com/enqenqenqenqenq/SecondBrain'
 
+type SettingsTab = 'appearance' | 'sync' | 'data' | 'about'
+
+const SETTINGS_TABS: { id: SettingsTab; label: string }[] = [
+  { id: 'appearance', label: 'Внешний вид' },
+  { id: 'sync', label: 'Синхронизация' },
+  { id: 'data', label: 'Данные' },
+  { id: 'about', label: 'О приложении' },
+]
+
 export default function Settings() {
+  const [activeTab, setActiveTab] = useState<SettingsTab>('appearance')
   const { notes } = useNotes()
   const cards = useCards()
   const [linksCount, setLinksCount] = useState<number | null>(null)
@@ -233,405 +243,437 @@ export default function Settings() {
     <main className="settings">
       <TopBar title={SCREEN_TITLES.settings} />
 
-      <section aria-labelledby="settings-look">
-        <h2 id="settings-look">Оформление</h2>
-        <div className="segmented" role="group" aria-label="Тема оформления">
-          {THEME_OPTIONS.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              aria-pressed={theme === option.value}
-              onClick={() => chooseTheme(option.value)}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
-        <div className="accent-row" role="group" aria-label="Акцентный цвет">
-          <span className="accent-label">Акцентный цвет</span>
-          <div className="accent-swatches">
-            {ACCENT_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                className="accent-swatch"
-                aria-label={opt.label}
-                aria-pressed={accent === opt.value}
-                style={{ backgroundColor: opt.color }}
-                title={opt.label}
-                onClick={() => chooseAccent(opt.value)}
-              />
-            ))}
-          </div>
-        </div>
-        <p className="hint">Оформление сохраняется только на этом устройстве.</p>
-        {notifState !== 'unsupported' && (
+      <div className="settings-tabs" role="tablist" aria-label="Категории настроек">
+        {SETTINGS_TABS.map((tab) => (
           <button
+            key={tab.id}
             type="button"
-            className="settings-button secondary"
-            disabled={notifState === 'granted'}
-            onClick={() => {
-              void Notification.requestPermission().then((perm) => setNotifState(perm))
-            }}
+            role="tab"
+            className="settings-tab"
+            aria-selected={activeTab === tab.id}
+            onClick={() => setActiveTab(tab.id)}
           >
-            {notifState === 'granted'
-              ? 'Уведомления о напоминаниях включены'
-              : notifState === 'denied'
-                ? 'Уведомления запрещены в настройках браузера'
-                : 'Включить уведомления о напоминаниях'}
+            {tab.label}
           </button>
-        )}
-      </section>
+        ))}
+      </div>
 
-      <section aria-labelledby="settings-prefs">
-        <h2 id="settings-prefs">Персонализация</h2>
-        <div className="prefs-stack">
-          <div className="pref-group">
-            <span className="accent-label">Размер шрифта</span>
-            <div className="segmented" role="group" aria-label="Размер шрифта">
-              {(
-                [
-                  { value: 'small', label: 'Мелкий' },
-                  { value: 'normal', label: 'Обычный' },
-                  { value: 'large', label: 'Крупный' },
-                ] as { value: FontScale; label: string }[]
-              ).map((opt) => (
+      {activeTab === 'appearance' && (
+        <>
+          <section aria-labelledby="settings-look">
+            <h2 id="settings-look">Оформление</h2>
+            <div className="segmented" role="group" aria-label="Тема оформления">
+              {THEME_OPTIONS.map((option) => (
                 <button
-                  key={opt.value}
+                  key={option.value}
                   type="button"
-                  aria-pressed={prefs.fontScale === opt.value}
-                  onClick={() => updatePref('fontScale', opt.value)}
+                  aria-pressed={theme === option.value}
+                  onClick={() => chooseTheme(option.value)}
                 >
-                  {opt.label}
+                  {option.label}
                 </button>
               ))}
             </div>
-          </div>
-
-          <div className="pref-group">
-            <span className="accent-label">Плотность списка</span>
-            <div className="segmented" role="group" aria-label="Плотность списка">
-              {(
-                [
-                  { value: 'comfortable', label: 'Просторно' },
-                  { value: 'compact', label: 'Компактно' },
-                ] as { value: ListDensity; label: string }[]
-              ).map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  aria-pressed={prefs.density === opt.value}
-                  onClick={() => updatePref('density', opt.value)}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="accent-row">
-            <label htmlFor="pref-start-screen" className="accent-label">
-              Стартовый экран
-            </label>
-            <select
-              id="pref-start-screen"
-              className="pref-select"
-              value={prefs.startScreen}
-              onChange={(e) => updatePref('startScreen', e.target.value as StartScreen)}
-            >
-              <option value="entry">Быстрая запись</option>
-              <option value="feed">Лента</option>
-              <option value="calendar">Календарь</option>
-              <option value="dossier">Досье</option>
-            </select>
-          </div>
-
-          <div className="accent-row">
-            <label htmlFor="pref-week-start" className="accent-label">
-              Первый день недели
-            </label>
-            <select
-              id="pref-week-start"
-              className="pref-select"
-              value={prefs.weekStart}
-              onChange={(e) => updatePref('weekStart', e.target.value as WeekStart)}
-            >
-              <option value="mon">Понедельник</option>
-              <option value="sun">Воскресенье</option>
-            </select>
-          </div>
-
-          <div className="accent-row">
-            <label htmlFor="pref-time-format" className="accent-label">
-              Формат времени
-            </label>
-            <select
-              id="pref-time-format"
-              className="pref-select"
-              value={prefs.timeFormat}
-              onChange={(e) => updatePref('timeFormat', e.target.value as TimeFormat)}
-            >
-              <option value="24h">24 часа</option>
-              <option value="12h">12 часов (AM/PM)</option>
-            </select>
-          </div>
-
-          <div className="accent-row">
-            <span className="accent-label">Вибрация при сохранении</span>
-            <button
-              type="button"
-              className={prefs.haptics ? 'pref-toggle active' : 'pref-toggle'}
-              aria-pressed={prefs.haptics}
-              onClick={() => {
-                const nextVal = !prefs.haptics
-                updatePref('haptics', nextVal)
-                if (nextVal) triggerHaptic('light')
-              }}
-            >
-              {prefs.haptics ? 'Включена' : 'Выключена'}
-            </button>
-          </div>
-
-          <div className="pref-group">
-            <span className="accent-label">Видимые вкладки нижней панели</span>
-            <div className="pref-tabs-row">
-              {(
-                [
-                  { id: 'feed', label: 'Лента' },
-                  { id: 'calendar', label: 'Календарь' },
-                  { id: 'review', label: 'Итоги' },
-                  { id: 'dossier', label: 'Досье' },
-                ] as const
-              ).map((t) => (
-                <label key={t.id} className="pref-tab-check">
-                  <input
-                    type="checkbox"
-                    checked={!prefs.hiddenTabs.includes(t.id)}
-                    onChange={() => toggleHiddenTab(t.id)}
+            <div className="accent-row" role="group" aria-label="Акцентный цвет">
+              <span className="accent-label">Акцентный цвет</span>
+              <div className="accent-swatches">
+                {ACCENT_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    className="accent-swatch"
+                    aria-label={opt.label}
+                    aria-pressed={accent === opt.value}
+                    style={{ backgroundColor: opt.color }}
+                    title={opt.label}
+                    onClick={() => chooseAccent(opt.value)}
                   />
-                  <span>{t.label}</span>
-                </label>
-              ))}
+                ))}
+              </div>
             </div>
-          </div>
-        </div>
-      </section>
+            <p className="hint">Оформление сохраняется только на этом устройстве.</p>
+            {notifState !== 'unsupported' && (
+              <button
+                type="button"
+                className="settings-button secondary"
+                disabled={notifState === 'granted'}
+                onClick={() => {
+                  void Notification.requestPermission().then((perm) => setNotifState(perm))
+                }}
+              >
+                {notifState === 'granted'
+                  ? 'Уведомления о напоминаниях включены'
+                  : notifState === 'denied'
+                    ? 'Уведомления запрещены в настройках браузера'
+                    : 'Включить уведомления о напоминаниях'}
+              </button>
+            )}
+          </section>
 
-      <section aria-labelledby="settings-data">
-        <h2 id="settings-data">Данные на этом устройстве</h2>
-        <dl>
-          <div>
-            <dt>Записей</dt>
-            <dd>{notes ? notes.length : '…'}</dd>
-          </div>
-          <div>
-            <dt>Неразобранных</dt>
-            <dd>{unreviewedCount ?? '…'}</dd>
-          </div>
-          <div>
-            <dt>Людей</dt>
-            <dd>{peopleCount ?? '…'}</dd>
-          </div>
-          <div>
-            <dt>Мест</dt>
-            <dd>{placesCount ?? '…'}</dd>
-          </div>
-          <div>
-            <dt>Связей</dt>
-            <dd>{linksCount ?? '…'}</dd>
-          </div>
-          {device !== null && device.usage !== null && (
+          <section aria-labelledby="settings-prefs">
+            <h2 id="settings-prefs">Персонализация</h2>
+            <div className="prefs-stack">
+              <div className="pref-group">
+                <span className="accent-label">Размер шрифта</span>
+                <div className="segmented" role="group" aria-label="Размер шрифта">
+                  {(
+                    [
+                      { value: 'small', label: 'Мелкий' },
+                      { value: 'normal', label: 'Обычный' },
+                      { value: 'large', label: 'Крупный' },
+                    ] as { value: FontScale; label: string }[]
+                  ).map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      aria-pressed={prefs.fontScale === opt.value}
+                      onClick={() => updatePref('fontScale', opt.value)}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pref-group">
+                <span className="accent-label">Плотность списка</span>
+                <div className="segmented" role="group" aria-label="Плотность списка">
+                  {(
+                    [
+                      { value: 'comfortable', label: 'Просторно' },
+                      { value: 'compact', label: 'Компактно' },
+                    ] as { value: ListDensity; label: string }[]
+                  ).map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      aria-pressed={prefs.density === opt.value}
+                      onClick={() => updatePref('density', opt.value)}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="accent-row">
+                <label htmlFor="pref-start-screen" className="accent-label">
+                  Стартовый экран
+                </label>
+                <select
+                  id="pref-start-screen"
+                  className="pref-select"
+                  value={prefs.startScreen}
+                  onChange={(e) => updatePref('startScreen', e.target.value as StartScreen)}
+                >
+                  <option value="entry">Быстрая запись</option>
+                  <option value="feed">Лента</option>
+                  <option value="calendar">Календарь</option>
+                  <option value="dossier">Досье</option>
+                </select>
+              </div>
+
+              <div className="accent-row">
+                <label htmlFor="pref-week-start" className="accent-label">
+                  Первый день недели
+                </label>
+                <select
+                  id="pref-week-start"
+                  className="pref-select"
+                  value={prefs.weekStart}
+                  onChange={(e) => updatePref('weekStart', e.target.value as WeekStart)}
+                >
+                  <option value="mon">Понедельник</option>
+                  <option value="sun">Воскресенье</option>
+                </select>
+              </div>
+
+              <div className="accent-row">
+                <label htmlFor="pref-time-format" className="accent-label">
+                  Формат времени
+                </label>
+                <select
+                  id="pref-time-format"
+                  className="pref-select"
+                  value={prefs.timeFormat}
+                  onChange={(e) => updatePref('timeFormat', e.target.value as TimeFormat)}
+                >
+                  <option value="24h">24 часа</option>
+                  <option value="12h">12 часов (AM/PM)</option>
+                </select>
+              </div>
+
+              <div className="accent-row">
+                <span className="accent-label">Вибрация при сохранении</span>
+                <button
+                  type="button"
+                  className={prefs.haptics ? 'pref-toggle active' : 'pref-toggle'}
+                  aria-pressed={prefs.haptics}
+                  onClick={() => {
+                    const nextVal = !prefs.haptics
+                    updatePref('haptics', nextVal)
+                    if (nextVal) triggerHaptic('light')
+                  }}
+                >
+                  {prefs.haptics ? 'Включена' : 'Выключена'}
+                </button>
+              </div>
+
+              <div className="pref-group">
+                <span className="accent-label">Видимые вкладки нижней панели</span>
+                <div className="pref-tabs-row">
+                  {(
+                    [
+                      { id: 'feed', label: 'Лента' },
+                      { id: 'calendar', label: 'Календарь' },
+                      { id: 'review', label: 'Итоги' },
+                      { id: 'dossier', label: 'Досье' },
+                    ] as const
+                  ).map((t) => (
+                    <label key={t.id} className="pref-tab-check">
+                      <input
+                        type="checkbox"
+                        checked={!prefs.hiddenTabs.includes(t.id)}
+                        onChange={() => toggleHiddenTab(t.id)}
+                      />
+                      <span>{t.label}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </section>
+        </>
+      )}
+
+      {activeTab === 'data' && (
+        <>
+          <section aria-labelledby="settings-data">
+            <h2 id="settings-data">Данные на этом устройстве</h2>
+            <dl>
+              <div>
+                <dt>Записей</dt>
+                <dd>{notes ? notes.length : '…'}</dd>
+              </div>
+              <div>
+                <dt>Неразобранных</dt>
+                <dd>{unreviewedCount ?? '…'}</dd>
+              </div>
+              <div>
+                <dt>Людей</dt>
+                <dd>{peopleCount ?? '…'}</dd>
+              </div>
+              <div>
+                <dt>Мест</dt>
+                <dd>{placesCount ?? '…'}</dd>
+              </div>
+              <div>
+                <dt>Связей</dt>
+                <dd>{linksCount ?? '…'}</dd>
+              </div>
+              {device !== null && device.usage !== null && (
+                <div>
+                  <dt>Занято места</dt>
+                  <dd>
+                    {formatBytes(device.usage)}
+                    {device.quota !== null && device.usagePercent !== null
+                      ? ` из ${formatBytes(device.quota)} (${device.usagePercent}%)`
+                      : ''}
+                  </dd>
+                </div>
+              )}
+              {device !== null && device.persisted !== null && (
+                <div>
+                  <dt>Защита от очистки</dt>
+                  <dd>{device.persisted ? 'Включена' : 'Выключена'}</dd>
+                </div>
+              )}
+              {pwaInfo && (
+                <div>
+                  <dt>Офлайн-готовность PWA</dt>
+                  <dd>
+                    {pwaInfo.swActive
+                      ? 'Готово к офлайну'
+                      : pwaInfo.online
+                        ? 'Онлайн (кэш обновляется)'
+                        : 'Офлайн'}
+                    {pwaInfo.entryCount > 0 ? ` · файлов: ${pwaInfo.entryCount}` : ''}
+                    {pwaInfo.estimatedBytes !== null
+                      ? ` (${formatBytes(pwaInfo.estimatedBytes)})`
+                      : ''}
+                  </dd>
+                </div>
+              )}
+            </dl>
+            {device && isQuotaWarning(device.usage, device.quota) && (
+              <p className="quota-warning" role="alert">
+                Хранилище браузера заполнено более чем на 80% ({device.usagePercent}%). Сделайте
+                резервную копию или включите синхронизацию, чтобы данные не потерялись.
+              </p>
+            )}
+            <div className="settings-buttons" style={{ marginTop: 10 }}>
+              <button
+                type="button"
+                className="settings-button secondary"
+                disabled={healthBusy}
+                onClick={() => void runDbCheck()}
+              >
+                {healthBusy ? 'Проверяю…' : 'Проверить целостность БД'}
+              </button>
+              {health && health.totalIssues > 0 && (
+                <button
+                  type="button"
+                  className="settings-button"
+                  disabled={healthBusy}
+                  onClick={() => void runDbRepair()}
+                >
+                  Исправить ({health.totalIssues})
+                </button>
+              )}
+              {health && health.oldTombstones > 0 && (
+                <button
+                  type="button"
+                  className="settings-button secondary"
+                  disabled={healthBusy}
+                  onClick={() => void runTombstonePurge()}
+                >
+                  Очистить старые удаления ({health.oldTombstones})
+                </button>
+              )}
+              <a className="settings-button secondary" href="#/trash">
+                Корзина удалённых записей
+              </a>
+            </div>
+            {healthMsg && (
+              <p className="hint" role="status">
+                {healthMsg}
+              </p>
+            )}
+            {device?.persisted === false && (
+              <button
+                type="button"
+                className="settings-button secondary"
+                onClick={() => void protect()}
+              >
+                Защитить данные от очистки
+              </button>
+            )}
+            {denied && (
+              <p className="hint">
+                Браузер отказал. У установленного приложения он чаще соглашается.
+              </p>
+            )}
+            {notes?.length === 0 && (
+              <div className="settings-buttons" style={{ marginTop: 10 }}>
+                <button
+                  type="button"
+                  className="settings-button secondary"
+                  disabled={seeding}
+                  onClick={() => void fillExamples()}
+                >
+                  {seeding ? 'Добавляю…' : 'Заполнить примерами'}
+                </button>
+              </div>
+            )}
+            {seedInfo && <p className="hint">{seedInfo}</p>}
+            <p className="hint">
+              {synced
+                ? 'Записи хранятся здесь и в облаке в зашифрованном виде.'
+                : 'Записи хранятся только на этом устройстве.'}
+            </p>
+          </section>
+
+          <Backup />
+
+          <ImportExportSection />
+
+          <section aria-labelledby="settings-danger">
+            <h2 id="settings-danger">Удаление данных</h2>
+            {!confirming ? (
+              <button
+                type="button"
+                className="settings-button danger"
+                onClick={() => setConfirming(true)}
+              >
+                Удалить все данные
+              </button>
+            ) : (
+              <>
+                <p className="settings-error">{CONFIRM_COPY.wipeBody}</p>
+                {wipeError && (
+                  <p className="settings-error">Не удалось удалить данные на этом устройстве.</p>
+                )}
+                <div className="settings-buttons">
+                  <button
+                    type="button"
+                    className="settings-button danger"
+                    onClick={() => void wipe()}
+                    disabled={wiping}
+                  >
+                    {wiping ? 'Удаляю…' : CONFIRM_COPY.wipeAction}
+                  </button>
+                  <button
+                    type="button"
+                    className="settings-button secondary"
+                    onClick={() => setConfirming(false)}
+                    disabled={wiping}
+                  >
+                    Отмена
+                  </button>
+                </div>
+              </>
+            )}
+          </section>
+        </>
+      )}
+
+      {activeTab === 'sync' && (
+        <>
+          <SyncSection />
+          <LockSection />
+        </>
+      )}
+
+      {activeTab === 'about' && (
+        <section aria-labelledby="settings-about">
+          <h2 id="settings-about">О приложении</h2>
+          <dl>
             <div>
-              <dt>Занято места</dt>
+              <dt>Сборка</dt>
+              <dd>{BUILD}</dd>
+            </div>
+            <div>
+              <dt>Лицензия</dt>
+              <dd>AGPL-3.0</dd>
+            </div>
+            <div>
+              <dt>Исходный код</dt>
               <dd>
-                {formatBytes(device.usage)}
-                {device.quota !== null && device.usagePercent !== null
-                  ? ` из ${formatBytes(device.quota)} (${device.usagePercent}%)`
-                  : ''}
+                <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">
+                  GitHub
+                </a>
               </dd>
             </div>
-          )}
-          {device !== null && device.persisted !== null && (
-            <div>
-              <dt>Защита от очистки</dt>
-              <dd>{device.persisted ? 'Включена' : 'Выключена'}</dd>
-            </div>
-          )}
-          {pwaInfo && (
-            <div>
-              <dt>Офлайн-готовность PWA</dt>
-              <dd>
-                {pwaInfo.swActive
-                  ? 'Готово к офлайну'
-                  : pwaInfo.online
-                    ? 'Онлайн (кэш обновляется)'
-                    : 'Офлайн'}
-                {pwaInfo.entryCount > 0 ? ` · файлов: ${pwaInfo.entryCount}` : ''}
-                {pwaInfo.estimatedBytes !== null ? ` (${formatBytes(pwaInfo.estimatedBytes)})` : ''}
-              </dd>
-            </div>
-          )}
-        </dl>
-        {device && isQuotaWarning(device.usage, device.quota) && (
-          <p className="quota-warning" role="alert">
-            Хранилище браузера заполнено более чем на 80% ({device.usagePercent}%). Сделайте
-            резервную копию или включите синхронизацию, чтобы данные не потерялись.
-          </p>
-        )}
-        <div className="settings-buttons" style={{ marginTop: 10 }}>
-          <button
-            type="button"
-            className="settings-button secondary"
-            disabled={healthBusy}
-            onClick={() => void runDbCheck()}
-          >
-            {healthBusy ? 'Проверяю…' : 'Проверить целостность БД'}
-          </button>
-          {health && health.totalIssues > 0 && (
-            <button
-              type="button"
-              className="settings-button"
-              disabled={healthBusy}
-              onClick={() => void runDbRepair()}
-            >
-              Исправить ({health.totalIssues})
-            </button>
-          )}
-          {health && health.oldTombstones > 0 && (
-            <button
-              type="button"
-              className="settings-button secondary"
-              disabled={healthBusy}
-              onClick={() => void runTombstonePurge()}
-            >
-              Очистить старые удаления ({health.oldTombstones})
-            </button>
-          )}
-          <a className="settings-button secondary" href="#/trash">
-            Корзина удалённых записей
-          </a>
-        </div>
-        {healthMsg && (
-          <p className="hint" role="status">
-            {healthMsg}
-          </p>
-        )}
-        {device?.persisted === false && (
-          <button
-            type="button"
-            className="settings-button secondary"
-            onClick={() => void protect()}
-          >
-            Защитить данные от очистки
-          </button>
-        )}
-        {denied && (
-          <p className="hint">Браузер отказал. У установленного приложения он чаще соглашается.</p>
-        )}
-        {notes?.length === 0 && (
+          </dl>
           <div className="settings-buttons" style={{ marginTop: 10 }}>
             <button
               type="button"
               className="settings-button secondary"
-              disabled={seeding}
-              onClick={() => void fillExamples()}
+              onClick={() => window.dispatchEvent(new CustomEvent('secondbrain:whats-new'))}
             >
-              {seeding ? 'Добавляю…' : 'Заполнить примерами'}
+              Что нового ({APP_RELEASE_VERSION})
+            </button>
+            <button
+              type="button"
+              className="settings-button secondary"
+              title={TOOLTIPS.shortcuts}
+              onClick={() => window.dispatchEvent(new CustomEvent('secondbrain:shortcuts'))}
+            >
+              Горячие клавиши (?)
             </button>
           </div>
-        )}
-        {seedInfo && <p className="hint">{seedInfo}</p>}
-        <p className="hint">
-          {synced
-            ? 'Записи хранятся здесь и в облаке в зашифрованном виде.'
-            : 'Записи хранятся только на этом устройстве.'}
-        </p>
-      </section>
-
-      <LockSection />
-
-      <SyncSection />
-
-      <Backup />
-
-      <ImportExportSection />
-
-      <section aria-labelledby="settings-danger">
-        <h2 id="settings-danger">Удаление данных</h2>
-        {!confirming ? (
-          <button
-            type="button"
-            className="settings-button danger"
-            onClick={() => setConfirming(true)}
-          >
-            Удалить все данные
-          </button>
-        ) : (
-          <>
-            <p className="settings-error">{CONFIRM_COPY.wipeBody}</p>
-            {wipeError && (
-              <p className="settings-error">Не удалось удалить данные на этом устройстве.</p>
-            )}
-            <div className="settings-buttons">
-              <button
-                type="button"
-                className="settings-button danger"
-                onClick={() => void wipe()}
-                disabled={wiping}
-              >
-                {wiping ? 'Удаляю…' : CONFIRM_COPY.wipeAction}
-              </button>
-              <button
-                type="button"
-                className="settings-button secondary"
-                onClick={() => setConfirming(false)}
-                disabled={wiping}
-              >
-                Отмена
-              </button>
-            </div>
-          </>
-        )}
-      </section>
-
-      <section aria-labelledby="settings-about">
-        <h2 id="settings-about">О приложении</h2>
-        <dl>
-          <div>
-            <dt>Сборка</dt>
-            <dd>{BUILD}</dd>
-          </div>
-          <div>
-            <dt>Лицензия</dt>
-            <dd>AGPL-3.0</dd>
-          </div>
-          <div>
-            <dt>Исходный код</dt>
-            <dd>
-              <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">
-                GitHub
-              </a>
-            </dd>
-          </div>
-        </dl>
-        <div className="settings-buttons" style={{ marginTop: 10 }}>
-          <button
-            type="button"
-            className="settings-button secondary"
-            onClick={() => window.dispatchEvent(new CustomEvent('secondbrain:whats-new'))}
-          >
-            Что нового ({APP_RELEASE_VERSION})
-          </button>
-          <button
-            type="button"
-            className="settings-button secondary"
-            title={TOOLTIPS.shortcuts}
-            onClick={() => window.dispatchEvent(new CustomEvent('secondbrain:shortcuts'))}
-          >
-            Горячие клавиши (?)
-          </button>
-        </div>
-      </section>
+        </section>
+      )}
     </main>
   )
 }

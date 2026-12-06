@@ -28,6 +28,7 @@ import { loadS3Config, saveS3Config, S3_PRESETS } from './sync/s3'
 import { loadWebDavConfig, saveWebDavConfig, WEBDAV_PRESETS } from './sync/webdav'
 import QrSyncSection from './QrSyncSection'
 import SyncIcon from './SyncIcon'
+import { Icon } from './Icons'
 import './SyncSection.css'
 
 type Dialog = 'create' | 'enter' | 'restart' | 'disconnect' | 'rekey' | null
@@ -627,7 +628,7 @@ export default function SyncSection() {
               .map((h, i) => (
                 <li key={`${h.at}-${i}`}>
                   <strong>{h.deviceName}</strong> · {h.provider} · {lastAtText(h.at)} —{' '}
-                  {h.ok ? '✓ ' : '⚠ '}
+                  {h.ok ? '✓ ' : <Icon name="alert" size={13} />}
                   {h.note}
                 </li>
               ))}

@@ -26,6 +26,7 @@ import { factHref, mapsHref } from './textLinks'
 import { useCardFeed, useCards, useNoteCards, useRelatedCards } from './useCards'
 import { useNow } from './useNow'
 import './NoteCard.css'
+import { Icon } from './Icons'
 import './Dossier.css'
 
 const DAYS: [string, string, string] = ['день', 'дня', 'дней']
@@ -200,7 +201,15 @@ export default function CardPage({ id }: { id: string }) {
           className={card.pinned ? 'card-action primary' : 'card-action'}
           onClick={() => void updateCard(card.id, { pinned: !card.pinned })}
         >
-          {card.pinned ? '★ В избранном' : '☆ Закрепить'}
+          {card.pinned ? (
+            <>
+              <Icon name="star" size={14} /> В избранном
+            </>
+          ) : (
+            <>
+              <Icon name="star-outline" size={14} /> Закрепить
+            </>
+          )}
         </button>
         <button
           type="button"
@@ -365,7 +374,9 @@ export default function CardPage({ id }: { id: string }) {
             <ul className="gift-list">
               {card.giftIdeas.map((idea, i) => (
                 <li key={`${i}-${idea}`} className="gift-item">
-                  <span>🎁 {idea}</span>
+                  <span>
+                    <Icon name="gift" size={14} /> {idea}
+                  </span>
                   <button
                     type="button"
                     className="gift-del"
