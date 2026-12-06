@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
 import { EMPTY_COPY, SCREEN_TITLES } from './copy'
+import { onThisDayNotes } from './feedFilters'
 import NoteList from './NoteList'
-import { upcomingNotes } from './planning'
+import { postponeEvent, upcomingNotes } from './planning'
 import TopBar from './TopBar'
-import { allUnreviewedNotes, dayReview } from './review'
-import { dayEvent, describeEvent } from './storage'
+import { allUnreviewedNotes, completedTasksStats, dayReview, unfinishedTodayTasks } from './review'
+import { dayEvent, describeEvent, updateNote } from './storage'
 import { useNoteCards } from './useCards'
 import { useNotes } from './useNotes'
 import { useNow } from './useNow'
@@ -19,6 +20,8 @@ export default function Review() {
   const noteCards = useNoteCards()
   const now = useNow()
   const [dayOffset, setDayOffset] = useState(0)
+  const [rolloverMsg, setRolloverMsg] = useState('')
+  const [rolling, setRolling] = useState(false)
 
   const targetDate = useMemo(
     () => new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayOffset),
@@ -27,6 +30,25 @@ export default function Review() {
   const review = useMemo(() => (notes ? dayReview(notes, targetDate) : null), [notes, targetDate])
   const allPending = useMemo(() => (notes ? allUnreviewedNotes(notes) : []), [notes])
   const upcoming = useMemo(() => (notes ? upcomingNotes(notes, now, 7) : []), [notes, now])
+  const taskStats = useMemo(() => (notes ? completedTasksStats(notes, now) : null), [notes, now])
+  const unfinished = useMemo(() => (notes ? unfinishedTodayTasks(notes, now) : []), [notes, now])
+  const onThisDay = useMemo(() => (notes ? onThisDayNotes(notes, now) : []), [notes, now])
+
+  async function rolloverToTomorrow() {
+    if (rolling || unfinished.length === 0) return
+    setRolling(true)
+    setRolloverMsg('')
+    try {
+      for (const task of unfinished) {
+        await updateNote(task.id, { event: postponeEvent(task.event, 'tomorrow', now) })
+      }
+      setRolloverMsg(`Перенесено на завтра: ${unfinished.length}.`)
+    } catch {
+      setRolloverMsg('Не удалось перенести часть задач.')
+    } finally {
+      setRolling(false)
+    }
+  }
 
   // Разбираем с самой давней записи дня: она первая потеряется из памяти
   const next = review?.unreviewed.at(-1)
@@ -71,6 +93,39 @@ export default function Review() {
               <span className="review-label">не разобрано</span>
             </div>
           </div>
+
+          {taskStats && (taskStats.monthDone > 0 || taskStats.openTotal > 0) && (
+            <div className="review-task-stats" aria-label="Статистика задач">
+              <span>
+                За неделю: <strong>{taskStats.weekDone}</strong>
+              </span>
+              <span>
+                За 30 дней: <strong>{taskStats.monthDone}</strong>
+              </span>
+              <span>
+                Открыто: <strong>{taskStats.openTotal}</strong>
+              </span>
+            </div>
+          )}
+
+          {dayOffset === 0 && unfinished.length > 0 && (
+            <div className="review-rollover">
+              <p className="hint">Невыполненных задач на сегодня: {unfinished.length}</p>
+              <button
+                type="button"
+                className="review-rollover-btn"
+                disabled={rolling}
+                onClick={() => void rolloverToTomorrow()}
+              >
+                {rolling ? 'Переношу…' : 'Перенести невыполненные на завтра'}
+              </button>
+            </div>
+          )}
+          {rolloverMsg && (
+            <p className="hint" role="status">
+              {rolloverMsg}
+            </p>
+          )}
 
           {next && (
             <a className="review-start" href={`#/complete/${encodeURIComponent(next.id)}`}>
@@ -125,6 +180,15 @@ export default function Review() {
                 Планы на 7 дней <span className="count-badge">{upcoming.length}</span>
               </h2>
               <NoteList notes={upcoming} now={now} noteCards={noteCards} />
+            </section>
+          )}
+
+          {dayOffset === 0 && onThisDay.length > 0 && (
+            <section aria-labelledby="review-onthisday-title">
+              <h2 id="review-onthisday-title" className="review-title">
+                В этот день в прошлые годы <span className="count-badge">{onThisDay.length}</span>
+              </h2>
+              <NoteList notes={onThisDay} now={now} noteCards={noteCards} />
             </section>
           )}
         </>

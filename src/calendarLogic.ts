@@ -1,5 +1,5 @@
 import { overlaps } from './feedFilters'
-import { isFutureNote, isNoteDone, isOverdueTask } from './planning'
+import { isFutureNote, isNoteDone, isOverdueTask, isTaskLike } from './planning'
 import { dayEvent, monthEvent } from './storage'
 import type { Card, EventTime, Note } from './storage'
 import { isLeapYear } from './storage/fuzzyTime'
@@ -221,4 +221,51 @@ export function buildAgenda(
     }
   }
   return days
+}
+
+export function heatLevel(count: number): 0 | 1 | 2 | 3 {
+  if (count <= 0) return 0
+  if (count === 1) return 1
+  if (count <= 3) return 2
+  return 3
+}
+
+export interface MonthSummary {
+  totalNotes: number
+  tasksDone: number
+  tasksOpen: number
+  birthdays: number
+  busyDays: number
+  approxCount: number
+}
+
+// Сводка по текущему месяцу: уникальные записи, выполненные/открытые задачи, ДР и загруженные дни
+export function summarizeMonth(grid: CalendarDayCell[], approxCount: number): MonthSummary {
+  const seen = new Map<string, Note>()
+  let birthdays = 0
+  let busyDays = 0
+  for (const cell of grid) {
+    if (!cell.inMonth) continue
+    if (cell.notes.length > 0 || cell.birthdays.length > 0) busyDays++
+    birthdays += cell.birthdays.length
+    for (const note of cell.notes) {
+      if (!seen.has(note.id)) seen.set(note.id, note)
+    }
+  }
+  let tasksDone = 0
+  let tasksOpen = 0
+  for (const note of seen.values()) {
+    if (isTaskLike(note)) {
+      if (isNoteDone(note)) tasksDone++
+      else tasksOpen++
+    }
+  }
+  return {
+    totalNotes: seen.size,
+    tasksDone,
+    tasksOpen,
+    birthdays,
+    busyDays,
+    approxCount,
+  }
 }

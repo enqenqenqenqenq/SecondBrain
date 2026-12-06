@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { filterNotes, hasFilters, overlaps } from './feedFilters'
+import {
+  filterNotes,
+  hasFilters,
+  onThisDayNotes,
+  overlaps,
+  pickRandomNote,
+  sortFeedNotes,
+  summarizeSearchResults,
+} from './feedFilters'
 import type { FeedFilters } from './feedFilters'
 import { fold, parseQuery } from './search'
 import { dayEvent, minuteEvent, monthEvent, rangeEvent, seasonEvent, yearEvent } from './storage'
@@ -254,5 +262,33 @@ describe('фильтр прошлое / будущее / задачи', () => {
     expect(run(items, { scope: 'future', now })).toEqual(['будущая задача'])
     expect(run(items, { scope: 'tasks', now })).toEqual(['будущая задача', 'прошлая задача'])
     expect(hasFilters({ ...none, scope: 'future' })).toBe(true)
+  })
+})
+
+describe('сортировка, без связей, в этот день и сводка', () => {
+  const now = new Date(2026, 11, 6, 12, 0)
+  const a = { ...note('старая', dayEvent(2024, 12, 6)), kind: 'event' as const, updatedAt: 100 }
+  const b = { ...note('новая', dayEvent(2026, 12, 6)), kind: 'task' as const, updatedAt: 500 }
+
+  it('сортирует по дате и дате обновления', () => {
+    expect(sortFeedNotes([b, a], 'oldest').map((n) => n.text)).toEqual(['старая', 'новая'])
+    expect(sortFeedNotes([a, b], 'updated').map((n) => n.text)).toEqual(['новая', 'старая'])
+  })
+
+  it('находит записи без людей и мест', () => {
+    const linkedIds = new Set([b.id])
+    expect(run([a, b], { unlinkedOnly: true, linkedNoteIds: linkedIds })).toEqual(['старая'])
+  })
+
+  it('выбирает подборку в этот день из прошлых лет и считает сводку поиска', () => {
+    expect(onThisDayNotes([a, b], now).map((n) => n.text)).toEqual(['старая'])
+    expect(pickRandomNote([a], () => 0)?.id).toBe(a.id)
+    expect(summarizeSearchResults([a, b])).toEqual({
+      total: 2,
+      tasks: 1,
+      events: 1,
+      minYear: 2024,
+      maxYear: 2026,
+    })
   })
 })

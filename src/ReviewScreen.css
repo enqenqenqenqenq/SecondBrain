@@ -113,3 +113,51 @@
   letter-spacing: 0.04em;
   color: var(--text);
 }
+
+.review-task-stats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin-top: 10px;
+  padding: 10px 14px;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.review-task-stats strong {
+  color: var(--text-h);
+}
+
+.review-rollover {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.review-rollover .hint {
+  margin: 0;
+}
+
+.review-rollover-btn {
+  height: 34px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent-contrast);
+  cursor: pointer;
+  background: var(--accent);
+  border: none;
+  border-radius: 999px;
+}

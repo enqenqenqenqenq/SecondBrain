@@ -520,6 +520,9 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
       </ul>
 
       <p className="hint">Записано: {describeEvent(eventAt(new Date(note.createdAt)), now)}</p>
+      {note.updatedAt - note.createdAt > 60_000 && (
+        <p className="hint">Изменено: {describeEvent(eventAt(new Date(note.updatedAt)), now)}</p>
+      )}
       {note.reviewedAt !== null && (
         <p className="hint reviewed">
           Дополнено: {describeEvent(eventAt(new Date(note.reviewedAt)), now)}

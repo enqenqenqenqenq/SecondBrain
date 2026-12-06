@@ -3,16 +3,18 @@ import {
   approximateEventsForMonth,
   buildAgenda,
   buildMonthGrid,
+  heatLevel,
   parseDateKey,
+  summarizeMonth,
   toDateKey,
 } from './calendarLogic'
 import { setComposePrefill } from './composePrefill'
 import { formatBirthday } from './noteFormat'
 import { isNoteDone, isTaskLike, NOTE_KIND_LABELS } from './planning'
 import { dayEvent, describeEvent, toggleNoteDone } from './storage'
-import type { Card, Note } from './storage'
+import type { Card, Note, NoteKind } from './storage'
 import TopBar from './TopBar'
-import { useCards } from './useCards'
+import { useCards, useNoteCards } from './useCards'
 import { useNotes } from './useNotes'
 import { useNow } from './useNow'
 import './CalendarScreen.css'
@@ -86,6 +88,7 @@ function DayItems({ notes, birthdays, now }: { notes: Note[]; birthdays: Card[];
 export default function CalendarScreen({ initialDate }: { initialDate?: string }) {
   const { notes } = useNotes()
   const cards = useCards()
+  const noteCards = useNoteCards()
   const now = useNow()
 
   const todayKey = toDateKey(now.getFullYear(), now.getMonth() + 1, now.getDate())
@@ -97,19 +100,40 @@ export default function CalendarScreen({ initialDate }: { initialDate?: string }
   const [selectedKey, setSelectedKey] = useState(
     parsedInit ? toDateKey(parsedInit.year, parsedInit.month, parsedInit.day) : todayKey,
   )
+  const [kindFilter, setKindFilter] = useState<'all' | NoteKind>('all')
+  const [cardFilterId, setCardFilterId] = useState('')
+  const [jumpOpen, setJumpOpen] = useState(false)
+
+  const filteredNotes = useMemo(() => {
+    if (!notes) return []
+    return notes.filter((n) => {
+      if (kindFilter !== 'all' && (n.kind ?? 'note') !== kindFilter) return false
+      if (cardFilterId) {
+        const linked = noteCards?.get(n.id) ?? []
+        if (!linked.some((l) => l.card.id === cardFilterId)) return false
+      }
+      return true
+    })
+  }, [notes, kindFilter, cardFilterId, noteCards])
+
+  const filteredCards = useMemo(() => {
+    if (!cards) return []
+    return cardFilterId ? cards.filter((c) => c.id === cardFilterId) : cards
+  }, [cards, cardFilterId])
 
   const grid = useMemo(
-    () => buildMonthGrid(viewYear, viewMonth, notes ?? [], cards ?? [], now),
-    [viewYear, viewMonth, notes, cards, now],
+    () => buildMonthGrid(viewYear, viewMonth, filteredNotes, filteredCards, now),
+    [viewYear, viewMonth, filteredNotes, filteredCards, now],
   )
   const approx = useMemo(
-    () => approximateEventsForMonth(viewYear, viewMonth, notes ?? []),
-    [viewYear, viewMonth, notes],
+    () => approximateEventsForMonth(viewYear, viewMonth, filteredNotes),
+    [viewYear, viewMonth, filteredNotes],
   )
   const agenda = useMemo(
-    () => buildAgenda(notes ?? [], cards ?? [], now, 14, 30),
-    [notes, cards, now],
+    () => buildAgenda(filteredNotes, filteredCards, now, 14, 30),
+    [filteredNotes, filteredCards, now],
   )
+  const monthSummary = useMemo(() => summarizeMonth(grid, approx.length), [grid, approx.length])
 
   const selectedCell = useMemo(
     () => grid.find((c) => c.key === selectedKey) ?? grid.find((c) => c.inMonth) ?? grid[0],
@@ -160,6 +184,42 @@ export default function CalendarScreen({ initialDate }: { initialDate?: string }
         </button>
       </div>
 
+      <div className="cal-filters" role="group" aria-label="Фильтры календаря">
+        {(
+          [
+            { value: 'all', label: 'Все' },
+            { value: 'event', label: 'События' },
+            { value: 'task', label: 'Задачи' },
+            { value: 'agreement', label: 'Договорённости' },
+          ] as const
+        ).map((opt) => (
+          <button
+            key={opt.value}
+            type="button"
+            className="cal-filter-chip"
+            aria-pressed={kindFilter === opt.value}
+            onClick={() => setKindFilter(opt.value)}
+          >
+            {opt.label}
+          </button>
+        ))}
+        {cards && cards.length > 0 && (
+          <select
+            className="cal-filter-select"
+            aria-label="Человек или место в календаре"
+            value={cardFilterId}
+            onChange={(e) => setCardFilterId(e.target.value)}
+          >
+            <option value="">Все люди и места</option>
+            {cards.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+
       {mode === 'month' ? (
         <>
           <div className="cal-month-nav">
@@ -171,9 +231,15 @@ export default function CalendarScreen({ initialDate }: { initialDate?: string }
             >
               ‹
             </button>
-            <h2 className="cal-month-title">
-              {MONTH_TITLES[viewMonth - 1]} {viewYear}
-            </h2>
+            <button
+              type="button"
+              className="cal-month-title-btn"
+              aria-expanded={jumpOpen}
+              onClick={() => setJumpOpen((v) => !v)}
+              title="Нажмите, чтобы быстро выбрать месяц и год"
+            >
+              {MONTH_TITLES[viewMonth - 1]} {viewYear} ▾
+            </button>
             <button
               type="button"
               className="cal-nav-btn"
@@ -183,6 +249,42 @@ export default function CalendarScreen({ initialDate }: { initialDate?: string }
               ›
             </button>
           </div>
+
+          {jumpOpen && (
+            <div
+              className="cal-jump-bar"
+              role="region"
+              aria-label="Быстрый переход к месяцу и году"
+            >
+              <select
+                className="cal-jump-select"
+                aria-label="Месяц"
+                value={viewMonth}
+                onChange={(e) => setViewMonth(Number(e.target.value))}
+              >
+                {MONTH_TITLES.map((title, idx) => (
+                  <option key={title} value={idx + 1}>
+                    {title}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="cal-jump-select"
+                aria-label="Год"
+                value={viewYear}
+                onChange={(e) => setViewYear(Number(e.target.value))}
+              >
+                {Array.from({ length: 16 }, (_, i) => now.getFullYear() - 10 + i).map((yr) => (
+                  <option key={yr} value={yr}>
+                    {yr}
+                  </option>
+                ))}
+              </select>
+              <button type="button" className="cal-today-btn" onClick={() => setJumpOpen(false)}>
+                Готово
+              </button>
+            </div>
+          )}
 
           {approx.length > 0 && (
             <section className="cal-approx" aria-label="События с примерной датой">
@@ -210,8 +312,10 @@ export default function CalendarScreen({ initialDate }: { initialDate?: string }
           <div className="cal-grid" role="grid" aria-label="Сетка месяца">
             {grid.map((cell) => {
               const selected = cell.key === selectedKey
+              const heat = cell.inMonth ? heatLevel(cell.notes.length + cell.birthdays.length) : 0
               const classes = [
                 'cal-cell',
+                heat > 0 ? `heat-${heat}` : '',
                 cell.inMonth ? '' : 'outside',
                 cell.isToday ? 'today' : '',
                 selected ? 'selected' : '',
@@ -259,6 +363,14 @@ export default function CalendarScreen({ initialDate }: { initialDate?: string }
                 </button>
               )
             })}
+          </div>
+
+          <div className="cal-month-summary" aria-label="Сводка месяца">
+            <span>Записей: {monthSummary.totalNotes}</span>
+            <span>Открыто задач: {monthSummary.tasksOpen}</span>
+            <span>Выполнено: {monthSummary.tasksDone}</span>
+            {monthSummary.birthdays > 0 && <span>ДР: {monthSummary.birthdays}</span>}
+            <span>Активных дней: {monthSummary.busyDays}</span>
           </div>
 
           {selectedCell && (

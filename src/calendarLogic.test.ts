@@ -3,7 +3,9 @@ import {
   approximateEventsForMonth,
   buildAgenda,
   buildMonthGrid,
+  heatLevel,
   parseDateKey,
+  summarizeMonth,
   toDateKey,
 } from './calendarLogic'
 import { dayEvent, daySpanEvent, minuteEvent, monthEvent, seasonEvent } from './storage'
@@ -104,5 +106,28 @@ describe('логика единого календаря', () => {
     const agenda = buildAgenda(notes, [], now, 2, 3)
     expect(agenda.map((d) => d.key)).toEqual(['2026-12-06', '2026-12-07'])
     expect(agenda[0].isToday).toBe(true)
+  })
+
+  it('считает тепловую нагрузку ячеек и сводку месяца', () => {
+    expect(heatLevel(0)).toBe(0)
+    expect(heatLevel(1)).toBe(1)
+    expect(heatLevel(3)).toBe(2)
+    expect(heatLevel(5)).toBe(3)
+
+    const notes = [
+      note('Событие', dayEvent(2026, 12, 10), { kind: 'event' }),
+      note('Задача 1', dayEvent(2026, 12, 10), { kind: 'task', doneAt: 100 }),
+      note('Задача 2', dayEvent(2026, 12, 12), { kind: 'task' }),
+    ]
+    const cards = [person('Анна', { month: 12, day: 6, year: 1998 })]
+    const grid = buildMonthGrid(2026, 12, notes, cards, now)
+    expect(summarizeMonth(grid, 2)).toEqual({
+      totalNotes: 3,
+      tasksDone: 1,
+      tasksOpen: 1,
+      birthdays: 1,
+      busyDays: 3,
+      approxCount: 2,
+    })
   })
 })

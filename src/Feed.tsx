@@ -1,8 +1,15 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import CardFilterSheet from './CardFilterSheet'
 import { EMPTY_COPY, SCREEN_TITLES } from './copy'
-import { feedSaved as saved, filterNotes } from './feedFilters'
-import type { FeedScope } from './feedFilters'
+import {
+  feedSaved as saved,
+  filterNotes,
+  onThisDayNotes,
+  pickRandomNote,
+  sortFeedNotes,
+  summarizeSearchResults,
+} from './feedFilters'
+import type { FeedScope, FeedSort } from './feedFilters'
 import TopBar from './TopBar'
 import NoteList from './NoteList'
 import {
@@ -12,7 +19,18 @@ import {
   postponeEvent,
   upcomingNotes,
 } from './planning'
-import { foldedFor, parseQuery } from './search'
+import { foldedFor } from './search'
+import {
+  BUILTIN_PRESETS,
+  clearSearchHistory,
+  deleteFilterPreset,
+  getSavedPresets,
+  getSearchHistory,
+  parseAdvancedQuery,
+  pushSearchHistory,
+  saveFilterPreset,
+} from './searchQuery'
+import type { SavedFilterPreset } from './searchQuery'
 import { describeEvent, isUnreviewed, toggleNoteDone, updateNote, yearEvent } from './storage'
 import type { Card, EventTime } from './storage'
 import { collectAllTags } from './tags'
@@ -62,13 +80,18 @@ export default function Feed() {
   const now = useNow()
   const [query, setQuery] = useState(saved.query)
   const [scope, setScope] = useState<FeedScope>(saved.scope)
+  const [sort, setSort] = useState<FeedSort>(saved.sort)
   const [unreviewed, setUnreviewed] = useState(saved.unreviewed)
+  const [unlinkedOnly, setUnlinkedOnly] = useState(saved.unlinkedOnly)
   const [period, setPeriod] = useState(saved.period)
   const [periodOpen, setPeriodOpen] = useState(false)
   const [chosenPerson, setPersonId] = useState(saved.personId)
   const [chosenPlace, setPlaceId] = useState(saved.placeId)
   const [tag, setTag] = useState(saved.tag)
   const [chooser, setChooser] = useState<'person' | 'place' | null>(null)
+  const [searchFocused, setSearchFocused] = useState(false)
+  const [searchHistory, setSearchHistory] = useState<string[]>(getSearchHistory)
+  const [customPresets, setCustomPresets] = useState<SavedFilterPreset[]>(getSavedPresets)
   const cards = useCards()
   const noteCards = useNoteCards()
   // Если выбранную карточку удалили, фильтр по ней не действует
@@ -80,10 +103,12 @@ export default function Feed() {
   const placeFeed = useCardFeed(placeId)
   // Поле реагирует сразу, а список пересчитывается без задержки ввода
   const deferred = useDeferredValue(query)
-  const words = useMemo(() => parseQuery(deferred), [deferred])
+  const advanced = useMemo(() => parseAdvancedQuery(deferred), [deferred])
+  const words = advanced.include
 
   const conflicts = useMemo(() => notes?.filter((n) => n.conflictOf) ?? [], [notes])
   const unreviewedTotal = useMemo(() => notes?.filter(isUnreviewed).length ?? 0, [notes])
+  const linkedNoteIds = useMemo(() => (noteCards ? new Set(noteCards.keys()) : null), [noteCards])
   // Записи выбранных людей и мест. Пока они читаются, список не показываем, чтобы он не мигал неотфильтрованным.
   const linkedReady =
     (personId === null || personFeed !== null) && (placeId === null || placeFeed !== null)
@@ -95,18 +120,34 @@ export default function Feed() {
     [personFeed, placeFeed],
   )
   const filters = useMemo(
-    () => ({ words, unreviewed, period, linked, tag, scope, now }),
-    [words, unreviewed, period, linked, tag, scope, now],
+    () => ({
+      words,
+      advanced,
+      unreviewed,
+      unlinkedOnly,
+      linkedNoteIds,
+      period,
+      linked,
+      tag,
+      scope,
+      now,
+    }),
+    [words, advanced, unreviewed, unlinkedOnly, linkedNoteIds, period, linked, tag, scope, now],
   )
   const allTags = useMemo(() => collectAllTags(notes ?? []), [notes])
-  const shown = useMemo(
-    () =>
-      notes && linkedReady
-        ? filterNotes(notes, filters, (n) => foldedFor(n.id, n.rev, `${n.title ?? ''} ${n.text}`))
-        : null,
-    [notes, filters, linkedReady],
-  )
+  const shown = useMemo(() => {
+    if (!notes || !linkedReady) return null
+    const filtered = filterNotes(notes, filters, (n) =>
+      foldedFor(n.id, n.rev, `${n.title ?? ''} ${n.text}`),
+    )
+    return sortFeedNotes(filtered, sort)
+  }, [notes, filters, linkedReady, sort])
 
+  const searchStats = useMemo(
+    () => (query.trim() && shown ? summarizeSearchResults(shown) : null),
+    [query, shown],
+  )
+  const onThisDay = useMemo(() => (notes ? onThisDayNotes(notes, now) : []), [notes, now])
   const overdue = useMemo(() => (notes ? overdueTasks(notes, now) : []), [notes, now])
   const upcoming = useMemo(() => (notes ? upcomingNotes(notes, now, 7) : []), [notes, now])
   const restoredRef = useRef(false)
@@ -130,6 +171,16 @@ export default function Feed() {
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
+  useEffect(() => {
+    const syncSaved = () => {
+      setTag(saved.tag)
+      setPersonId(saved.personId)
+      setPlaceId(saved.placeId)
+    }
+    window.addEventListener('secondbrain:feed-filter', syncSaved)
+    return () => window.removeEventListener('secondbrain:feed-filter', syncSaved)
+  }, [])
+
   function changeQuery(value: string) {
     saved.scrollY = 0
     saved.query = value
@@ -140,10 +191,20 @@ export default function Feed() {
     saved.scope = value
     setScope(value)
   }
+  function changeSort(value: FeedSort) {
+    saved.scrollY = 0
+    saved.sort = value
+    setSort(value)
+  }
   function changeUnreviewed(value: boolean) {
     saved.scrollY = 0
     saved.unreviewed = value
     setUnreviewed(value)
+  }
+  function changeUnlinkedOnly(value: boolean) {
+    saved.scrollY = 0
+    saved.unlinkedOnly = value
+    setUnlinkedOnly(value)
   }
   function changePeriod(value: EventTime | null) {
     saved.scrollY = 0
@@ -171,15 +232,18 @@ export default function Feed() {
   const nothingFound = notes && notes.length > 0 && shown?.length === 0
   const onlyUnreviewed =
     unreviewed &&
+    !unlinkedOnly &&
     !period &&
     !tag &&
     words.length === 0 &&
+    !advanced.hasOperators &&
     linked.length === 0 &&
     unreviewedTotal === 0
   const activeCount = [
     query.trim() !== '',
     scope !== 'all',
     unreviewed,
+    unlinkedOnly,
     period !== null,
     personId !== null,
     placeId !== null,
@@ -189,11 +253,55 @@ export default function Feed() {
   function resetAllFilters() {
     changeQuery('')
     changeScope('all')
+    changeSort('newest')
     changeUnreviewed(false)
+    changeUnlinkedOnly(false)
     changePeriod(null)
     changePerson(null)
     changePlace(null)
     changeTag(null)
+  }
+
+  function applyPreset(preset: SavedFilterPreset) {
+    changeQuery(preset.query)
+    changeScope(preset.scope)
+    changeSort(preset.sort)
+    changeUnreviewed(preset.unreviewed)
+    changeUnlinkedOnly(preset.unlinkedOnly)
+    changeTag(preset.tag)
+    changePeriod(null)
+    changePerson(null)
+    changePlace(null)
+  }
+
+  function saveCurrentPreset() {
+    const parts = [
+      query.trim(),
+      tag ? `#${tag}` : '',
+      personId ? nameOf(personId, '') : '',
+      placeId ? nameOf(placeId, '') : '',
+      unlinkedOnly ? 'Без связей' : '',
+      unreviewed ? 'Неразобранные' : '',
+      scope !== 'all' ? (SCOPE_OPTIONS.find((o) => o.value === scope)?.label ?? '') : '',
+    ].filter(Boolean)
+    const label = parts.join(' · ').slice(0, 34) || 'Подборка'
+    setCustomPresets(
+      saveFilterPreset({
+        label,
+        query,
+        scope,
+        unreviewed,
+        unlinkedOnly,
+        tag,
+        sort,
+      }),
+    )
+  }
+
+  function openRandom() {
+    const pool = shown && shown.length > 0 ? shown : (notes ?? [])
+    const picked = pickRandomNote(pool)
+    if (picked) window.location.hash = `#/note/${encodeURIComponent(picked.id)}`
   }
 
   const showPlanBanners =
@@ -201,6 +309,7 @@ export default function Feed() {
     notes.length > 0 &&
     !query.trim() &&
     !unreviewed &&
+    !unlinkedOnly &&
     period === null &&
     personId === null &&
     placeId === null &&
@@ -239,14 +348,52 @@ export default function Feed() {
         <input
           type="search"
           value={query}
+          onFocus={() => setSearchFocused(true)}
+          onBlur={() => {
+            if (query.trim()) setSearchHistory(pushSearchHistory(query))
+            window.setTimeout(() => setSearchFocused(false), 160)
+          }}
           onChange={(e) => changeQuery(e.target.value)}
-          onKeyDown={(e) => e.key === 'Escape' && changeQuery('')}
-          placeholder="Поиск"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') changeQuery('')
+            else if (e.key === 'Enter' && query.trim()) setSearchHistory(pushSearchHistory(query))
+          }}
+          placeholder="Поиск (-слово, #тег, тип:задача, статус:открыто)"
           aria-label="Поиск по записям"
           enterKeyHint="search"
           autoComplete="off"
         />
       </div>
+
+      {searchFocused && !query.trim() && searchHistory.length > 0 && (
+        <div className="search-history" role="region" aria-label="История поиска">
+          {searchHistory.map((item) => (
+            <button
+              key={item}
+              type="button"
+              className="history-chip"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                changeQuery(item)
+                setSearchFocused(false)
+              }}
+            >
+              ↺ {item}
+            </button>
+          ))}
+          <button
+            type="button"
+            className="history-clear"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              clearSearchHistory()
+              setSearchHistory([])
+            }}
+          >
+            Очистить
+          </button>
+        </div>
+      )}
 
       {notes && (
         <>
@@ -293,7 +440,41 @@ export default function Feed() {
             >
               Неразобранные <span className="badge">{unreviewedTotal}</span>
             </button>
+            <button
+              type="button"
+              className="filter"
+              aria-pressed={unlinkedOnly}
+              onClick={() => changeUnlinkedOnly(!unlinkedOnly)}
+            >
+              Без людей и мест
+            </button>
           </div>
+
+          <div className="preset-bar" role="group" aria-label="Быстрые подборки">
+            {[...BUILTIN_PRESETS, ...customPresets].map((preset) => (
+              <span key={preset.id} className="filter-group">
+                <button type="button" className="preset-chip" onClick={() => applyPreset(preset)}>
+                  {preset.label}
+                </button>
+                {!preset.builtin && (
+                  <button
+                    type="button"
+                    className="preset-del"
+                    aria-label={`Удалить подборку ${preset.label}`}
+                    onClick={() => setCustomPresets(deleteFilterPreset(preset.id))}
+                  >
+                    ×
+                  </button>
+                )}
+              </span>
+            ))}
+            {activeCount > 0 && (
+              <button type="button" className="preset-save" onClick={saveCurrentPreset}>
+                + Сохранить фильтр
+              </button>
+            )}
+          </div>
+
           {allTags.length > 0 && (
             <div className="tag-bar" role="group" aria-label="Фильтр по тегам">
               {allTags.slice(0, 12).map((entry) => (
@@ -312,12 +493,42 @@ export default function Feed() {
           <div className="count-row">
             <p className="count" role="status">
               Записей: {shown?.length ?? 0}
+              {searchStats &&
+                ` · задач: ${searchStats.tasks} · событий: ${searchStats.events}${
+                  searchStats.minYear !== null
+                    ? searchStats.minYear === searchStats.maxYear
+                      ? ` · ${searchStats.minYear} г.`
+                      : ` · ${searchStats.minYear}–${searchStats.maxYear}`
+                    : ''
+                }`}
             </p>
-            {activeCount >= 2 && (
-              <button type="button" className="count-reset" onClick={resetAllFilters}>
-                Сбросить всё
-              </button>
-            )}
+            <div className="feed-tools-right">
+              {notes.length > 0 && (
+                <button
+                  type="button"
+                  className="count-reset"
+                  title="Открыть случайную запись для обзора"
+                  onClick={openRandom}
+                >
+                  Случайная
+                </button>
+              )}
+              <select
+                className="sort-select"
+                aria-label="Сортировка ленты"
+                value={sort}
+                onChange={(e) => changeSort(e.target.value as FeedSort)}
+              >
+                <option value="newest">Сначала новые</option>
+                <option value="oldest">Сначала старые</option>
+                <option value="updated">По изменению</option>
+              </select>
+              {activeCount >= 2 && (
+                <button type="button" className="count-reset" onClick={resetAllFilters}>
+                  Сбросить всё
+                </button>
+              )}
+            </div>
           </div>
         </>
       )}
@@ -396,6 +607,24 @@ export default function Feed() {
                     {item.kind && item.kind !== 'note' ? `${NOTE_KIND_LABELS[item.kind]} · ` : ''}
                     {describeEvent(item.event, now)}
                   </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      {showPlanBanners && onThisDay.length > 0 && (
+        <details className="plan-card upcoming">
+          <summary className="plan-card-summary">
+            В этот день в прошлые годы · {onThisDay.length}
+          </summary>
+          <ul className="plan-list">
+            {onThisDay.slice(0, 5).map((item) => (
+              <li key={item.id} className="plan-row">
+                <a className="plan-main" href={`#/note/${encodeURIComponent(item.id)}`}>
+                  <span className="plan-title">{item.title || item.text}</span>
+                  <span className="plan-meta">{describeEvent(item.event, now)}</span>
                 </a>
               </li>
             ))}

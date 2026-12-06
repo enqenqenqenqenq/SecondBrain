@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useWindowVirtualizer } from '@tanstack/react-virtual'
 import { ROLE_LABELS_LOWER } from './copy'
-import { openFeedWithTag } from './feedFilters'
+import { openFeedWithCard, openFeedWithTag } from './feedFilters'
 import { dateGroupLabel, isApproximate } from './noteFormat'
 import { isFutureNote, isNoteDone, isOverdueTask, isTaskLike, NOTE_KIND_LABELS } from './planning'
 import { REPEAT_LABELS } from './reminders'
@@ -184,9 +184,18 @@ export default function NoteList({
                 <span className="role">{ROLE_LABELS_LOWER[roles.get(note.id)!]}</span>
               )}
               {shownCards.map((entry) => (
-                <span key={entry.card.id} className={`row-card-chip ${entry.card.kind}`}>
+                <button
+                  key={entry.card.id}
+                  type="button"
+                  className={`row-card-chip ${entry.card.kind}`}
+                  onClick={(e) => {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    openFeedWithCard(entry.card)
+                  }}
+                >
                   {entry.card.name}
-                </span>
+                </button>
               ))}
               {extraCards > 0 && <span className="row-card-chip more">+{extraCards}</span>}
               {shownTags.map((tag) => (

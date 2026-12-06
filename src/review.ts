@@ -1,4 +1,5 @@
 import { overlaps } from './feedFilters'
+import { isNoteDone, isTaskLike } from './planning'
 import { dayEvent, isUnreviewed } from './storage'
 import type { Note } from './storage'
 
@@ -25,5 +26,49 @@ export function dayReview(notes: Note[], now: Date): DayReview {
 export function allUnreviewedNotes(notes: Note[]): Note[] {
   return notes
     .filter((note) => note.deletedAt === null && isUnreviewed(note))
+    .sort((a, b) => a.event.from.localeCompare(b.event.from) || a.createdAt - b.createdAt)
+}
+
+export interface TaskCompletionStats {
+  weekDone: number
+  monthDone: number
+  openTotal: number
+}
+
+const MS_PER_DAY = 86_400_000
+
+// Статистика выполненных задач и договорённостей за 7 и 30 дней
+export function completedTasksStats(notes: Note[], now: Date): TaskCompletionStats {
+  const nowMs = now.getTime()
+  const weekCutoff = nowMs - 7 * MS_PER_DAY
+  const monthCutoff = nowMs - 30 * MS_PER_DAY
+  let weekDone = 0
+  let monthDone = 0
+  let openTotal = 0
+  for (const n of notes) {
+    if (n.deletedAt !== null || !isTaskLike(n)) continue
+    if (isNoteDone(n)) {
+      const doneAt = n.doneAt!
+      if (doneAt >= weekCutoff && doneAt <= nowMs) weekDone++
+      if (doneAt >= monthCutoff && doneAt <= nowMs) monthDone++
+    } else {
+      openTotal++
+    }
+  }
+  return { weekDone, monthDone, openTotal }
+}
+
+// Открытые задачи на сегодня (и просроченные) для вечернего переноса на завтра
+export function unfinishedTodayTasks(notes: Note[], now: Date): Note[] {
+  const today = dayEvent(now.getFullYear(), now.getMonth() + 1, now.getDate())
+  return notes
+    .filter(
+      (n) =>
+        n.deletedAt === null &&
+        isTaskLike(n) &&
+        !isNoteDone(n) &&
+        n.event.from <= today.to &&
+        (n.event.to <= today.to || overlaps(n.event, today)),
+    )
     .sort((a, b) => a.event.from.localeCompare(b.event.from) || a.createdAt - b.createdAt)
 }
