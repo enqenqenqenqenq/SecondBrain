@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Backup from './Backup'
+import { SCREEN_TITLES } from './copy'
+import TopBar from './TopBar'
 import { BUILD } from './buildInfo'
 import { formatBytes, readDeviceStorage, requestPersistence } from './deviceStorage'
 import LockSection from './LockSection'
@@ -105,7 +107,7 @@ export default function Settings() {
 
   return (
     <main className="settings">
-      <h1>Настройки</h1>
+      <TopBar title={SCREEN_TITLES.settings} />
 
       <section aria-labelledby="settings-look">
         <h2 id="settings-look">Оформление</h2>

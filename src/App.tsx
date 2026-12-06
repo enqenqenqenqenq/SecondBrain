@@ -11,7 +11,6 @@ import NoteCard from './NoteCard'
 import QuickEntry from './QuickEntry'
 import ReviewScreen from './ReviewScreen'
 import Settings from './Settings'
-import SyncIndicator from './SyncIndicator'
 import Toast from './Toast'
 import type { ToastState } from './Toast'
 import { deleteNote, restoreNote } from './storage'
@@ -99,7 +98,6 @@ export default function App() {
 
   return (
     <>
-      <SyncIndicator hidden={route.name === 'complete'} />
       {route.name === 'feed' && <Feed />}
       {route.name === 'note' && <NoteCard id={route.id} onDelete={(id) => void remove(id)} />}
       {route.name === 'complete' && <Complete id={route.id} />}

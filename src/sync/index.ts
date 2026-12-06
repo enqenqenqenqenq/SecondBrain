@@ -4,9 +4,9 @@ import { db } from '../storage/db'
 import { createController, defaultConfig } from './controller'
 import type { Config, ConfigStore, Controller, SyncState } from './controller'
 import { driveStore } from './drive'
-import { googleAuth, isNativeApp } from './google'
+import { getConfiguredWebClientId, googleAuth, isNativeApp } from './google'
 import type { Auth } from './google'
-import { nativeAuth } from './googleNative'
+import { getConfiguredAndroidClientId, nativeAuth } from './googleNative'
 import type { TokenStore } from './googleNative'
 import { capacitorBridge } from './nativeBridge'
 import { dexieLocalStore, forgetSyncState } from './localStore'
@@ -73,8 +73,12 @@ function connect() {
   if (fake) return fake
   // В установленном приложении Android вход идёт через системный браузер, в браузере через окно Google
   const auth = isNativeApp()
-    ? nativeAuth({ bridge: capacitorBridge(), store: refreshTokenStore })
-    : googleAuth()
+    ? nativeAuth({
+        bridge: capacitorBridge(),
+        store: refreshTokenStore,
+        clientId: getConfiguredAndroidClientId(),
+      })
+    : googleAuth(getConfiguredWebClientId())
   return {
     auth,
     remote: driveStore({ token: () => auth.token(false), refresh: () => auth.refresh() }),

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { upcomingBirthdays } from './birthdays'
+import { EMPTY_COPY, SCREEN_TITLES } from './copy'
+import TopBar from './TopBar'
 import { avatarHue, cardInitials, dossierOverview, longTimeNoSee, sortCards } from './cardAnalytics'
 import type { DossierSort } from './cardAnalytics'
 import { matchCards } from './cardSearch'
@@ -107,7 +109,7 @@ export default function DossierList() {
 
   return (
     <main className="dossier">
-      <h1>Досье</h1>
+      <TopBar title={SCREEN_TITLES.dossier} />
 
       <div className="search">
         <svg className="search-icon" viewBox="0 0 20 20" aria-hidden="true">
@@ -275,7 +277,9 @@ export default function DossierList() {
       </ul>
       {shown?.length === 0 && (
         <p className="empty">
-          {cards && cards.some((c) => c.kind === kind) ? 'Ничего не найдено' : 'Пока пусто'}
+          {cards && cards.some((c) => c.kind === kind)
+            ? EMPTY_COPY.dossierSearchEmpty
+            : EMPTY_COPY.dossierEmpty}
         </p>
       )}
 

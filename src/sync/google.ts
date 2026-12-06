@@ -1,20 +1,43 @@
+import { recordSyncDiagnostic } from './diagnostics'
+
 // Вход через Google. Токен доступа живёт только в памяти страницы: в базу и в localStorage он не пишется
 // (после перезагрузки получаем заново). Новый токен без окна работает, пока в браузере открыт сеанс Google.
 
 export const GOOGLE_CLIENT_ID =
   '979456919192-j0cq9ciuq9npluuf6ltisvpsfc1d4548.apps.googleusercontent.com'
+export const WEB_CLIENT_ID_STORAGE_KEY = 'sbGoogleWebClientId'
 export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata'
 const SCRIPT = 'https://accounts.google.com/gsi/client'
 const SILENT_TIMEOUT = 15_000
 
 export type AuthFailure = 'blocked' | 'denied' | 'closed' | 'timeout' | 'other'
 
+export interface AuthErrorDetails {
+  status?: number
+  code?: string
+  description?: string
+  origin?: string
+  redirectUri?: string
+  platform?: 'android' | 'web'
+}
+
 export class AuthError extends Error {
   failure: AuthFailure
-  constructor(failure: AuthFailure, message: string) {
+  details?: AuthErrorDetails
+  constructor(failure: AuthFailure, message: string, details?: AuthErrorDetails) {
     super(message)
     this.name = 'AuthError'
     this.failure = failure
+    this.details = details
+  }
+}
+
+export function getConfiguredWebClientId(): string {
+  try {
+    const custom = globalThis.localStorage?.getItem(WEB_CLIENT_ID_STORAGE_KEY)?.trim()
+    return custom || GOOGLE_CLIENT_ID
+  } catch {
+    return GOOGLE_CLIENT_ID
   }
 }
 
@@ -35,6 +58,7 @@ interface TokenResponse {
   access_token?: string
   expires_in?: number
   error?: string
+  error_description?: string
   scope?: string
 }
 interface TokenClient {
@@ -102,21 +126,32 @@ export function googleAuth(clientId: string = GOOGLE_CLIENT_ID): Auth {
       )
     }
     const oauth = await loadScript()
+    const currentOrigin = typeof window !== 'undefined' ? window.location.origin : ''
     client ??= oauth.initTokenClient({
       client_id: clientId,
       scope: DRIVE_SCOPE,
       callback: (response) => pending?.(response),
-      error_callback: (error) =>
+      error_callback: (error) => {
+        const failure: AuthFailure =
+          error.type === 'popup_closed'
+            ? 'closed'
+            : error.type === 'popup_failed_to_open'
+              ? 'blocked'
+              : 'other'
+        const message = error.message ?? 'Окно входа Google не открылось'
+        recordSyncDiagnostic({
+          stage: 'auth',
+          code: error.type,
+          message,
+        })
         pending?.(
-          new AuthError(
-            error.type === 'popup_closed'
-              ? 'closed'
-              : error.type === 'popup_failed_to_open'
-                ? 'blocked'
-                : 'other',
-            error.message ?? 'Окно входа Google не открылось',
-          ),
-        ),
+          new AuthError(failure, message, {
+            code: error.type,
+            origin: currentOrigin,
+            platform: 'web',
+          }),
+        )
+      },
     })
     const response = await new Promise<TokenResponse | AuthError>((resolve) => {
       let timer: ReturnType<typeof setTimeout> | undefined
@@ -126,23 +161,56 @@ export function googleAuth(clientId: string = GOOGLE_CLIENT_ID): Auth {
       }
       // Тихий запрос без окна может так и не ответить, если сеанс Google закрыт
       if (prompt === '') {
-        timer = setTimeout(
-          () => resolve(new AuthError('timeout', 'Google не ответил')),
-          SILENT_TIMEOUT,
-        )
+        timer = setTimeout(() => {
+          recordSyncDiagnostic({
+            stage: 'auth',
+            code: 'timeout',
+            message: 'Google не ответил вовремя',
+          })
+          resolve(
+            new AuthError('timeout', 'Google не ответил', {
+              code: 'timeout',
+              origin: currentOrigin,
+              platform: 'web',
+            }),
+          )
+        }, SILENT_TIMEOUT)
       }
       client!.requestAccessToken({ prompt })
     })
     pending = null
     if (response instanceof AuthError) throw response
     if (response.error || !response.access_token) {
+      const code = response.error ?? 'unknown'
+      const desc = response.error_description
+      recordSyncDiagnostic({
+        stage: 'auth',
+        code,
+        message: desc ? `${code}: ${desc}` : code,
+      })
       throw new AuthError(
-        response.error === 'access_denied' ? 'denied' : 'other',
-        response.error ?? 'Вход не удался',
+        code === 'access_denied' ? 'denied' : 'other',
+        desc ?? code ?? 'Вход не удался',
+        {
+          code,
+          description: desc,
+          origin: currentOrigin,
+          platform: 'web',
+        },
       )
     }
-    if (!oauth.hasGrantedAllScopes(response, DRIVE_SCOPE))
-      throw new AuthError('denied', 'Доступ к папке приложения не выдан')
+    if (!oauth.hasGrantedAllScopes(response, DRIVE_SCOPE)) {
+      recordSyncDiagnostic({
+        stage: 'auth',
+        code: 'scope_denied',
+        message: 'Доступ к папке приложения не выдан',
+      })
+      throw new AuthError('denied', 'Доступ к папке приложения не выдан', {
+        code: 'scope_denied',
+        origin: currentOrigin,
+        platform: 'web',
+      })
+    }
     token = response.access_token
     expiresAt = Date.now() + (response.expires_in ?? 3600) * 1000
     return token
@@ -151,12 +219,8 @@ export function googleAuth(clientId: string = GOOGLE_CLIENT_ID): Auth {
   return {
     async token(interactive) {
       if (valid()) return token!
-      try {
-        return await ask('')
-      } catch (error) {
-        if (!interactive) throw error
-        return ask('select_account')
-      }
+      if (interactive) return ask('select_account')
+      return ask('')
     },
     hasToken: valid,
     async refresh() {

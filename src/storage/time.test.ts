@@ -27,6 +27,28 @@ describe('describeEvent', () => {
     expect(describeEvent(make('minute', '2026-07-15T12:30'), now)).toBe('15 июля, 12:30')
   })
 
+  it('будущие даты: завтра, послезавтра, через 3–6 дней и дальше', () => {
+    expect(describeEvent(make('minute', '2026-11-18T10:00'), now)).toBe('Завтра, 10:00')
+    expect(describeEvent(make('day', '2026-11-19T00:00', '2026-11-19T23:59'), now)).toBe(
+      'Послезавтра',
+    )
+    expect(describeEvent(make('day', '2026-11-20T00:00', '2026-11-20T23:59'), now)).toBe(
+      'Через 3 дня',
+    )
+    expect(describeEvent(make('day', '2026-11-22T00:00', '2026-11-22T23:59'), now)).toBe(
+      'Через 5 дней',
+    )
+    expect(describeEvent(make('day', '2026-11-23T00:00', '2026-11-23T23:59'), now)).toBe(
+      'Через 6 дней',
+    )
+    expect(describeEvent(make('day', '2026-11-24T00:00', '2026-11-24T23:59'), now)).toBe(
+      '24 ноября',
+    )
+    expect(describeEvent(make('day', '2027-01-10T00:00', '2027-01-10T23:59'), now)).toBe(
+      '10 января 2027',
+    )
+  })
+
   it('минута в другом году показывает год', () => {
     expect(describeEvent(make('minute', '2024-07-15T12:30'), now)).toBe('15 июля 2024, 12:30')
   })

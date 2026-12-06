@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { KeyboardEvent, RefObject, TextareaHTMLAttributes } from 'react'
 import { hasExactCard, matchCards } from './cardSearch'
 import { applyMention, findMention, mentionRole } from './mentions'
@@ -34,6 +34,7 @@ export default function MentionTextarea({
   // Закрытое Escape упоминание узнаём по тексту до него: другое упоминание на том же месте подсказку откроет
   const [dismissed, setDismissed] = useState<string | null>(null)
   const [active, setActive] = useState(0)
+  const [openUp, setOpenUp] = useState(false)
 
   const mention = findMention(value, caret)
   const name = mention?.query ?? ''
@@ -50,6 +51,26 @@ export default function MentionTextarea({
   const mentionKey = mention ? value.slice(0, mention.start + 1) : null
   const visible = mention !== null && dismissed !== mentionKey && options.length > 0
   const current = Math.min(active, Math.max(options.length - 1, 0))
+
+  // Если под полем мало места (например, экран узкий или прокручен вниз), раскрываем список вверх
+  useEffect(() => {
+    if (!visible) return
+    const updatePosition = () => {
+      const rect = ref.current?.getBoundingClientRect()
+      if (!rect) return
+      const spaceBelow = window.innerHeight - rect.bottom
+      const spaceAbove = rect.top
+      setOpenUp(spaceBelow < 250 && spaceAbove > 180)
+    }
+    const raf = requestAnimationFrame(updatePosition)
+    window.addEventListener('resize', updatePosition)
+    window.addEventListener('scroll', updatePosition, true)
+    return () => {
+      cancelAnimationFrame(raf)
+      window.removeEventListener('resize', updatePosition)
+      window.removeEventListener('scroll', updatePosition, true)
+    }
+  }, [visible, ref])
 
   // Курсор сдвинулся. Если упоминания под ним больше нет, закрытое Escape забывается:
   // следующее упоминание откроет подсказку, даже если оно на том же месте
@@ -144,7 +165,12 @@ export default function MentionTextarea({
         </button>
       </div>
       {visible && (
-        <ul id={listId} className="mention-list" role="listbox" aria-label="Люди и места">
+        <ul
+          id={listId}
+          className={visible && openUp ? 'mention-list mention-list-up' : 'mention-list'}
+          role="listbox"
+          aria-label="Люди и места"
+        >
           {options.map((option, i) => {
             const title = option.type === 'card' ? option.card.name : name
             const sub =

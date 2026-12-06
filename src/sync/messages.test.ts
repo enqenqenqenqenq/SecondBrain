@@ -76,19 +76,31 @@ describe('тексты состояния', () => {
 
 describe('тексты ошибок', () => {
   it('пароль, вход, Диск', () => {
-    expect(describeError(new VaultError('wrong-password', 'x'))).toBe('Неверный пароль')
+    expect(describeError(new VaultError('wrong-password', 'x'))).toContain('Неверный пароль')
     expect(describeError(new VaultError('bad-meta', 'Файл повреждён'))).toBe('Файл повреждён')
-    expect(describeError(new AuthError('denied', 'x'))).toContain('Доступ к папке')
-    expect(describeError(new AuthError('closed', 'x'))).toBe('Окно входа закрыто')
+    expect(describeError(new AuthError('denied', 'x'))).toContain('доступ к папке')
+    expect(describeError(new AuthError('closed', 'x'))).toContain('закрыли окно входа')
     expect(describeError(new AuthError('blocked', 'Заблокировано'))).toBe('Заблокировано')
-    expect(describeError(new DriveError('network', 'x'))).toBe('Нет связи с Диском')
-    expect(describeError(new DriveError('quota', 'x'))).toBe('На Google Диске нет места')
-    expect(describeError(new DriveError('other', 'Диск ответил 400'))).toBe('Диск ответил 400')
+    expect(
+      describeError(
+        new AuthError('other', 'HTTP 400', {
+          status: 400,
+          code: 'redirect_uri_mismatch',
+          platform: 'android',
+        }),
+      ),
+    ).toContain('Диагностика подключения')
+    expect(describeError(new DriveError('network', 'x'))).toContain('Нет связи с Google Диском')
+    expect(describeError(new DriveError('quota', 'x'))).toContain('закончилось место')
+    expect(describeError(new DriveError('other', 'Диск ответил 400', 400))).toContain(
+      'Диагностика подключения',
+    )
+    expect(describeError(new DriveError('other', 'Диск ответил 404', 404))).toBe('Диск ответил 404')
   })
 
   it('прочее: текст ошибки или общий текст', () => {
     expect(describeError(new Error('Свой текст'))).toBe('Свой текст')
-    expect(describeError('строка')).toBe('Не получилось')
-    expect(describeError(null)).toBe('Не получилось')
+    expect(describeError('строка')).toContain('Что-то пошло не так')
+    expect(describeError(null)).toContain('Что-то пошло не так')
   })
 })

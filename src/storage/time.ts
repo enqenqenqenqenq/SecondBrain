@@ -52,11 +52,25 @@ function parts(s: string) {
   return { y, m, d, time }
 }
 
+const MS_PER_DAY = 86_400_000
+
+function daysWord(n: number): string {
+  const mod100 = n % 100
+  const mod10 = n % 10
+  if (mod10 === 1 && mod100 !== 11) return 'день'
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'дня'
+  return 'дней'
+}
+
 function spokenDay(p: ReturnType<typeof parts>, now: Date): string {
-  const same = (date: Date) =>
-    date.getFullYear() === p.y && date.getMonth() + 1 === p.m && date.getDate() === p.d
-  if (same(now)) return 'Сегодня'
-  if (same(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))) return 'Вчера'
+  const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+  const targetUtc = Date.UTC(p.y, p.m - 1, p.d)
+  const diffDays = Math.round((targetUtc - todayUtc) / MS_PER_DAY)
+  if (diffDays === 0) return 'Сегодня'
+  if (diffDays === -1) return 'Вчера'
+  if (diffDays === 1) return 'Завтра'
+  if (diffDays === 2) return 'Послезавтра'
+  if (diffDays >= 3 && diffDays <= 6) return `Через ${diffDays} ${daysWord(diffDays)}`
   const year = p.y === now.getFullYear() ? '' : ` ${p.y}`
   return `${p.d} ${MONTHS_OF[p.m - 1]}${year}`
 }

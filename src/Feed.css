@@ -2,7 +2,7 @@
   box-sizing: border-box;
   max-width: 640px;
   margin: 0 auto;
-  padding: 16px 16px 96px;
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom));
 }
 
 .feed h1 {
@@ -41,8 +41,10 @@
   display: inline-flex;
   gap: 8px;
   align-items: center;
+  max-width: 100%;
   margin-bottom: 12px;
   padding: 6px 12px;
+  overflow-wrap: anywhere;
   font-size: 14px;
   color: var(--text-h);
   text-decoration: none;
@@ -110,6 +112,7 @@
 
 .filter-group {
   display: inline-flex;
+  max-width: 100%;
   align-items: center;
 }
 
@@ -117,8 +120,11 @@
   display: inline-flex;
   gap: 8px;
   align-items: center;
-  height: 34px;
-  padding: 0 14px;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 4px 14px;
+  overflow-wrap: anywhere;
+  text-align: left;
   font: inherit;
   font-size: 14px;
   color: var(--text-h);

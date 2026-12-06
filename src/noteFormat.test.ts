@@ -28,4 +28,12 @@ describe('группировка дат в ленте', () => {
     expect(dateGroupLabel(dayEvent(2025, 11, 1), now)).toBe('2025')
     expect(dateGroupLabel(yearEvent(2024), now)).toBe('2024')
   })
+
+  it('группирует будущие даты: завтра, послезавтра, ближайшая неделя, следующий год', () => {
+    expect(dateGroupLabel(dayEvent(2026, 12, 7), now)).toBe('Завтра')
+    expect(dateGroupLabel(dayEvent(2026, 12, 8), now)).toBe('Послезавтра')
+    expect(dateGroupLabel(dayEvent(2026, 12, 11), now)).toBe('На ближайшей неделе')
+    expect(dateGroupLabel(dayEvent(2026, 12, 20), now)).toBe('Декабрь 2026')
+    expect(dateGroupLabel(dayEvent(2027, 1, 15), now)).toBe('2027')
+  })
 })

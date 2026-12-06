@@ -2,7 +2,7 @@
   box-sizing: border-box;
   max-width: 640px;
   margin: 0 auto;
-  padding: 16px 16px 96px;
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom));
 }
 
 .card h1 {

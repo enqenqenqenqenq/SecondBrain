@@ -1,5 +1,6 @@
 import { VaultError, passwordStrength } from '../crypto/vault'
 import type { Status } from './controller'
+import { explainHttp400 } from './diagnostics'
 import { DriveError } from './drive'
 import { AuthError } from './google'
 
@@ -91,21 +92,45 @@ export function visualTitle(status: Status): string {
 
 export function describeError(error: unknown): string {
   if (error instanceof VaultError) {
-    if (error.code === 'wrong-password') return 'Неверный пароль'
+    if (error.code === 'wrong-password') return 'Неверный пароль. Попробуйте ещё раз'
     return error.message
   }
   if (error instanceof AuthError) {
     if (error.failure === 'denied')
-      return 'Доступ к папке приложения не выдан. Разрешите его при входе'
-    if (error.failure === 'closed') return 'Окно входа закрыто'
+      return 'Вы не выдали доступ к папке приложения. Разрешите его при входе в Google'
+    if (error.failure === 'closed') return 'Вы закрыли окно входа — подключение не завершено'
+    if (error.failure === 'timeout') return 'Google не ответил вовремя. Попробуйте войти ещё раз'
+    const code = error.details?.code ?? ''
+    const is400 =
+      error.details?.status === 400 ||
+      /redirect_uri_mismatch|origin_mismatch|invalid_request|invalid_client|400/i.test(
+        `${code} ${error.details?.description ?? ''} ${error.message}`,
+      )
+    if (is400) {
+      const origin =
+        error.details?.origin ?? (typeof window !== 'undefined' ? window.location.origin : '')
+      return explainHttp400(
+        code || undefined,
+        error.details?.description,
+        error.details?.platform ?? 'web',
+        origin,
+      )
+    }
+    if (code === 'invalid_grant') {
+      return 'Срок входа истёк. Нажмите «Войти в Google» и войдите заново'
+    }
     return error.message
   }
   if (error instanceof DriveError) {
-    if (error.failure === 'network') return 'Нет связи с Диском'
-    if (error.failure === 'quota') return 'На Google Диске нет места'
+    if (error.failure === 'network') return 'Нет связи с Google Диском. Проверьте интернет'
+    if (error.failure === 'quota') return 'На Google Диске закончилось место'
+    if (error.failure === 'busy') return 'Google Диск сейчас перегружен. Повторим чуть позже'
+    if (error.status === 400) {
+      return 'Google Диск не принял запрос (HTTP 400). Откройте «Диагностика подключения» ниже и скопируйте отчёт'
+    }
     return error.message
   }
-  return error instanceof Error ? error.message : 'Не получилось'
+  return error instanceof Error ? error.message : 'Что-то пошло не так. Попробуйте ещё раз'
 }
 
 export const lastAtText = (time: number | null) =>

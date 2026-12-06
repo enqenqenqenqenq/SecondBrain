@@ -6,7 +6,7 @@
   min-height: 100dvh;
   max-width: 640px;
   margin: 0 auto;
-  padding: 16px 16px 96px;
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom));
 }
 
 .quick h1 {
@@ -52,7 +52,10 @@
 
 .chip {
   align-self: flex-start;
+  max-width: 100%;
   padding: 5px 12px;
+  overflow-wrap: anywhere;
+  text-align: left;
   font: inherit;
   font-size: 14px;
   color: var(--text);
@@ -115,9 +118,12 @@
 
 .quick-mention-chip {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  max-width: 100%;
   padding: 3px 10px;
+  overflow-wrap: anywhere;
   font-size: 13px;
   color: var(--text-h);
   background: var(--chip-bg);

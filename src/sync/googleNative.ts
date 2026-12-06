@@ -1,3 +1,4 @@
+import { recordSyncDiagnostic } from './diagnostics'
 import { AuthError, DRIVE_SCOPE } from './google'
 import type { Auth } from './google'
 
@@ -9,7 +10,17 @@ import type { Auth } from './google'
 // Клиент типа Android: пакет app.secondbrain.notes и отпечаток SHA-1 ключа подписи (docs/android-apk.txt)
 export const ANDROID_CLIENT_ID =
   '979456919192-vsnvd9pkq9m9aco9utm40s93u2c3ds0b.apps.googleusercontent.com'
+export const ANDROID_CLIENT_ID_STORAGE_KEY = 'sbGoogleAndroidClientId'
 export const REDIRECT_URI = 'app.secondbrain.notes:/oauth2redirect'
+
+export function getConfiguredAndroidClientId(): string {
+  try {
+    const custom = globalThis.localStorage?.getItem(ANDROID_CLIENT_ID_STORAGE_KEY)?.trim()
+    return custom || ANDROID_CLIENT_ID
+  } catch {
+    return ANDROID_CLIENT_ID
+  }
+}
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
 const TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const REVOKE_URL = 'https://oauth2.googleapis.com/revoke'
@@ -92,15 +103,40 @@ export function nativeAuth(options: NativeAuthOptions): Auth {
     }
   }
 
-  // Принимает ответ с токеном. Возвращает токен доступа или ошибку Google.
-  function accept(response: { status: number; data: unknown }): string | { error: string } {
-    const data = (response.data ?? {}) as Record<string, unknown>
+  // Принимает ответ с токеном. Возвращает токен доступа или ошибку Google с подробностями.
+  function parseData(raw: unknown): Record<string, unknown> {
+    if (typeof raw === 'string') {
+      try {
+        return JSON.parse(raw) as Record<string, unknown>
+      } catch {
+        return { error_description: raw }
+      }
+    }
+    return (raw ?? {}) as Record<string, unknown>
+  }
+
+  function accept(response: {
+    status: number
+    data: unknown
+  }):
+    | { ok: true; token: string; data: Record<string, unknown> }
+    | { ok: false; status: number; error: string; description?: string } {
+    const data = parseData(response.data)
     if (response.status >= 400 || typeof data.access_token !== 'string') {
-      return { error: typeof data.error === 'string' ? data.error : 'unknown' }
+      const code = typeof data.error === 'string' ? data.error : `http_${response.status}`
+      const description =
+        typeof data.error_description === 'string' ? data.error_description : undefined
+      recordSyncDiagnostic({
+        stage: 'token',
+        status: response.status,
+        code,
+        message: description ?? `Ответ сервера токенов: ${response.status}`,
+      })
+      return { ok: false, status: response.status, error: code, description }
     }
     access = data.access_token
     expiresAt = now() + (typeof data.expires_in === 'number' ? data.expires_in : 3600) * 1000
-    return access
+    return { ok: true, token: access, data }
   }
 
   // Новый токен доступа без окна, по токену обновления
@@ -108,10 +144,16 @@ export function nativeAuth(options: NativeAuthOptions): Auth {
     const saved = await loadRefresh()
     if (!saved) throw new AuthError('other', 'Нужно войти в Google')
     const result = accept(await post({ grant_type: 'refresh_token', refresh_token: saved }))
-    if (typeof result === 'string') return result
+    if (result.ok) return result.token
     // Отозван или просрочен: токен обновления больше не нужен, надо войти заново
     if (result.error === 'invalid_grant') await forgetRefresh()
-    throw new AuthError('other', 'Нужно войти в Google заново')
+    throw new AuthError('other', 'Нужно войти в Google заново', {
+      status: result.status,
+      code: result.error,
+      description: result.description,
+      redirectUri: REDIRECT_URI,
+      platform: 'android',
+    })
   }
 
   // Ждёт, пока браузер вернёт в приложение код. Возвращает код.
@@ -122,10 +164,20 @@ export function nativeAuth(options: NativeAuthOptions): Auth {
     })
     let closedTimer: ReturnType<typeof setTimeout> | undefined
     const offs: (() => void)[] = []
-    const timer = setTimeout(
-      () => finish(new AuthError('timeout', 'Вход в Google не завершён')),
-      consentTimeout,
-    )
+    const timer = setTimeout(() => {
+      recordSyncDiagnostic({
+        stage: 'auth',
+        code: 'timeout',
+        message: 'Вход в Google не завершён вовремя',
+      })
+      finish(
+        new AuthError('timeout', 'Вход в Google не завершён', {
+          code: 'timeout',
+          redirectUri: REDIRECT_URI,
+          platform: 'android',
+        }),
+      )
+    }, consentTimeout)
     try {
       offs.push(
         await bridge.onUrl((incoming) => {
@@ -135,12 +187,46 @@ export function nativeAuth(options: NativeAuthOptions): Auth {
           const params = new URLSearchParams(incoming.slice(qIndex + 1))
           if (!params.has('state')) return
           if (params.get('state') !== state) {
-            finish(new AuthError('other', 'Ответ Google не подошёл, попробуйте ещё раз'))
-          } else if (params.get('error')) {
+            recordSyncDiagnostic({
+              stage: 'auth',
+              code: 'state_mismatch',
+              message: 'Ответ Google не совпал с текущим запросом входа',
+            })
             finish(
-              params.get('error') === 'access_denied'
-                ? new AuthError('denied', 'Вход отменён')
-                : new AuthError('other', params.get('error') ?? 'Вход не удался'),
+              new AuthError('other', 'Ответ Google не подошёл, попробуйте ещё раз', {
+                code: 'state_mismatch',
+                redirectUri: REDIRECT_URI,
+                platform: 'android',
+              }),
+            )
+          } else if (params.get('error')) {
+            const code = params.get('error') ?? 'unknown'
+            const desc = params.get('error_description') ?? undefined
+            recordSyncDiagnostic({
+              stage: 'auth',
+              status:
+                code === 'invalid_request' || code === 'redirect_uri_mismatch' ? 400 : undefined,
+              code,
+              message: desc ?? code,
+            })
+            finish(
+              code === 'access_denied'
+                ? new AuthError('denied', 'Вход отменён', {
+                    code,
+                    description: desc,
+                    redirectUri: REDIRECT_URI,
+                    platform: 'android',
+                  })
+                : new AuthError('other', desc ?? code, {
+                    status:
+                      code === 'invalid_request' || code === 'redirect_uri_mismatch'
+                        ? 400
+                        : undefined,
+                    code,
+                    description: desc,
+                    redirectUri: REDIRECT_URI,
+                    platform: 'android',
+                  }),
             )
           } else if (params.get('code')) {
             finish({ code: params.get('code')! })
@@ -195,13 +281,22 @@ export function nativeAuth(options: NativeAuthOptions): Auth {
       redirect_uri: REDIRECT_URI,
     })
     const result = accept(response)
-    if (typeof result !== 'string') {
+    if (!result.ok) {
       throw new AuthError(
         result.error === 'access_denied' ? 'denied' : 'other',
-        'Вход не удался: ' + result.error,
+        result.description
+          ? `${result.error}: ${result.description}`
+          : `Вход не удался: ${result.error}`,
+        {
+          status: result.status,
+          code: result.error,
+          description: result.description,
+          redirectUri: REDIRECT_URI,
+          platform: 'android',
+        },
       )
     }
-    const data = response.data as { scope?: unknown; refresh_token?: unknown }
+    const data = result.data as { scope?: unknown; refresh_token?: unknown }
     if (typeof data.scope !== 'string' || !data.scope.split(' ').includes(DRIVE_SCOPE)) {
       access = null
       throw new AuthError('denied', 'Доступ к папке приложения не выдан')
@@ -210,7 +305,7 @@ export function nativeAuth(options: NativeAuthOptions): Auth {
       refreshToken = data.refresh_token
       await store.save(data.refresh_token)
     }
-    return result
+    return result.token
   }
 
   // Параллельные просьбы о токене объединяются в одну

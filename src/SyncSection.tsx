@@ -4,6 +4,19 @@ import { download } from './download'
 import { backupFileName } from './backupText'
 import { exportData, serializeExport } from './storage'
 import { sync, useSync } from './sync'
+import { formatDiagnosticReport, getSyncDiagnostics, truncateClientId } from './sync/diagnostics'
+import {
+  WEB_CLIENT_ID_STORAGE_KEY,
+  getConfiguredWebClientId,
+  GOOGLE_CLIENT_ID,
+  isNativeApp,
+} from './sync/google'
+import {
+  ANDROID_CLIENT_ID,
+  ANDROID_CLIENT_ID_STORAGE_KEY,
+  REDIRECT_URI,
+  getConfiguredAndroidClientId,
+} from './sync/googleNative'
 import { STRENGTH, describeError, lastAtText, statusText } from './sync/messages'
 import SyncIcon from './SyncIcon'
 import './SyncSection.css'
@@ -21,6 +34,14 @@ export default function SyncSection() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
+  const [diagCopied, setDiagCopied] = useState(false)
+  const native = isNativeApp()
+  const activeClientId = native ? getConfiguredAndroidClientId() : getConfiguredWebClientId()
+  const defaultClientId = native ? ANDROID_CLIENT_ID : GOOGLE_CLIENT_ID
+  const storageKey = native ? ANDROID_CLIENT_ID_STORAGE_KEY : WEB_CLIENT_ID_STORAGE_KEY
+  const [customClientId, setCustomClientId] = useState(
+    activeClientId !== defaultClientId ? activeClientId : '',
+  )
   const dialogRef = useRef<HTMLDialogElement>(null)
 
   useEffect(() => {
@@ -300,6 +321,102 @@ export default function SyncSection() {
       )}
 
       {error && dialog === null && <p className="settings-error">{error}</p>}
+
+      <details className="sync-diag">
+        <summary>Диагностика подключения</summary>
+        <div className="sync-diag-body">
+          <p className="hint">
+            Платформа: <strong>{native ? 'Android APK' : 'Браузер (Web)'}</strong>
+            <br />
+            {native ? `Redirect URI: ${REDIRECT_URI}` : `Origin: ${window.location.origin}`}
+            <br />
+            Client ID: <code>{truncateClientId(activeClientId)}</code>
+            {activeClientId !== defaultClientId ? ' (свой)' : ' (по умолчанию)'}
+          </p>
+
+          {getSyncDiagnostics().length > 0 && (
+            <ul className="sync-diag-log" aria-label="Журнал синхронизации">
+              {getSyncDiagnostics()
+                .slice(-6)
+                .reverse()
+                .map((entry, idx) => (
+                  <li key={`${entry.at}-${idx}`}>
+                    <strong>
+                      {entry.stage}
+                      {entry.status ? ` HTTP ${entry.status}` : ''}
+                      {entry.code ? ` (${entry.code})` : ''}:
+                    </strong>{' '}
+                    {entry.message}
+                  </li>
+                ))}
+            </ul>
+          )}
+
+          <button
+            type="button"
+            className="settings-button secondary"
+            onClick={() => {
+              const report = formatDiagnosticReport({
+                platform: native ? 'android' : 'web',
+                origin: window.location.origin,
+                redirectUri: native ? REDIRECT_URI : window.location.origin,
+                clientId: activeClientId,
+                customClientId: activeClientId !== defaultClientId,
+                status,
+                pending: state.pending,
+                problems: state.problems.length,
+              })
+              void navigator.clipboard?.writeText(report).then(() => {
+                setDiagCopied(true)
+                window.setTimeout(() => setDiagCopied(false), 2500)
+              })
+            }}
+          >
+            {diagCopied ? 'Отчёт скопирован' : 'Скопировать отчёт об ошибке'}
+          </button>
+
+          <form
+            className="sync-diag-client"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const cleaned = customClientId.trim()
+              if (cleaned) localStorage.setItem(storageKey, cleaned)
+              else localStorage.removeItem(storageKey)
+              window.location.reload()
+            }}
+          >
+            <label htmlFor="sync-custom-client" className="hint">
+              Свой Google OAuth Client ID ({native ? 'Android' : 'Web'}, если сервер возвращает
+              400):
+            </label>
+            <input
+              id="sync-custom-client"
+              type="text"
+              className="sync-input"
+              placeholder={defaultClientId}
+              value={customClientId}
+              onChange={(e) => setCustomClientId(e.target.value)}
+            />
+            <div className="sync-diag-client-actions">
+              <button type="submit" className="settings-button secondary">
+                Применить Client ID
+              </button>
+              {activeClientId !== defaultClientId && (
+                <button
+                  type="button"
+                  className="settings-button secondary"
+                  onClick={() => {
+                    localStorage.removeItem(storageKey)
+                    window.location.reload()
+                  }}
+                >
+                  Сбросить по умолчанию
+                </button>
+              )}
+            </div>
+          </form>
+        </div>
+      </details>
 
       <dialog
         ref={dialogRef}

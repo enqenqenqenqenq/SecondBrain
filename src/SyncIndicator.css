@@ -5,6 +5,14 @@
   z-index: 15;
 }
 
+.sync-indicator-wrap.inline {
+  position: relative;
+  top: auto;
+  right: auto;
+  flex-shrink: 0;
+  z-index: 25;
+}
+
 .sync-indicator {
   display: inline-flex;
   align-items: center;
@@ -91,12 +99,15 @@ body:has(.bar) .sync-indicator-wrap {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  width: min(280px, calc(100vw - 32px));
+  box-sizing: border-box;
+  width: min(296px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
   padding: 12px;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 14px;
   box-shadow: 0 8px 24px rgb(0 0 0 / 16%);
+  z-index: 40;
 }
 
 .sync-popover-status {

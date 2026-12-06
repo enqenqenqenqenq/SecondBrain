@@ -5,7 +5,7 @@
   box-sizing: border-box;
   max-width: 360px;
   margin: 0 auto;
-  padding: 40px 20px 64px;
+  padding: calc(40px + env(safe-area-inset-top)) 20px calc(64px + env(safe-area-inset-bottom));
   text-align: center;
 }
 

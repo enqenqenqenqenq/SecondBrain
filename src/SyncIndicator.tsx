@@ -4,7 +4,13 @@ import { lastAtText, statusText, visualLabel, visualState, visualTitle } from '.
 import SyncIcon from './SyncIcon'
 import './SyncIndicator.css'
 
-export default function SyncIndicator({ hidden = false }: { hidden?: boolean }) {
+export default function SyncIndicator({
+  hidden = false,
+  inline = false,
+}: {
+  hidden?: boolean
+  inline?: boolean
+}) {
   const { status, pending, lastAt } = useSync()
   const [open, setOpen] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -38,7 +44,7 @@ export default function SyncIndicator({ hidden = false }: { hidden?: boolean }) 
   const canSyncNow = status.kind !== 'signin' && status.kind !== 'password'
 
   return (
-    <div ref={wrapRef} className="sync-indicator-wrap">
+    <div ref={wrapRef} className={inline ? 'sync-indicator-wrap inline' : 'sync-indicator-wrap'}>
       <button
         type="button"
         className={`sync-indicator sync-indicator-${vState}`}

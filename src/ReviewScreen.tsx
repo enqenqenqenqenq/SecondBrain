@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
+import { EMPTY_COPY, SCREEN_TITLES } from './copy'
 import NoteList from './NoteList'
+import TopBar from './TopBar'
 import { allUnreviewedNotes, dayReview } from './review'
 import { dayEvent, describeEvent } from './storage'
 import { useNoteCards } from './useCards'
@@ -31,7 +33,7 @@ export default function Review() {
 
   return (
     <main className="review">
-      <h1>Итоги дня</h1>
+      <TopBar title={SCREEN_TITLES.review} />
       <div className="review-day-nav">
         <button
           type="button"
@@ -107,10 +109,10 @@ export default function Review() {
             <p className="empty">
               {review.total === 0 ? (
                 <>
-                  Пока пусто. Начните с <a href="#/">быстрой записи</a>.
+                  {EMPTY_COPY.reviewAppEmpty} <a href="#/">Открыть заметку</a>
                 </>
               ) : (
-                'За этот день записей нет'
+                EMPTY_COPY.reviewDayEmpty
               )}
             </p>
           )}

@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useWindowVirtualizer } from '@tanstack/react-virtual'
+import { ROLE_LABELS_LOWER } from './copy'
 import { dateGroupLabel, isApproximate } from './noteFormat'
 import { findRanges, makeSnippet, splitByRanges } from './search'
 import { describeEvent, isUnreviewed } from './storage'
@@ -118,9 +119,7 @@ export default function NoteList({
               </span>
               {note.conflictOf && <span className="role">копия при конфликте</span>}
               {roles?.get(note.id) && (
-                <span className="role">
-                  {roles.get(note.id) === 'with' ? 'был со мной' : 'упомянут'}
-                </span>
+                <span className="role">{ROLE_LABELS_LOWER[roles.get(note.id)!]}</span>
               )}
               {shownCards.map((entry) => (
                 <span key={entry.card.id} className={`row-card-chip ${entry.card.kind}`}>

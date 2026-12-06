@@ -4,6 +4,8 @@ import { buildCompletion, pruneMentions } from './mentions'
 import type { Picked } from './mentions'
 import MentionTextarea from './MentionTextarea'
 import { takeQuickEntryPrefill } from './quickEntryPrefill'
+import { ROLE_LABELS_LOWER, SCREEN_TITLES } from './copy'
+import TopBar from './TopBar'
 import { completeNote, createNote, deleteNote, describeEvent, eventAt } from './storage'
 import type { EventTime, LinkRole } from './storage'
 import { parseTimeFromText } from './timeFromText'
@@ -40,8 +42,7 @@ function writeDraft(value: string) {
 const nextRole = (role: LinkRole | null): LinkRole | null =>
   role === 'with' ? 'mentioned' : role === 'mentioned' ? null : 'with'
 
-const roleLabel = (role: LinkRole | null): string =>
-  role === 'with' ? 'вместе' : role === 'mentioned' ? 'упомянут' : 'роль'
+const roleLabel = (role: LinkRole | null): string => (role ? ROLE_LABELS_LOWER[role] : 'как связан')
 
 export default function QuickEntry() {
   const [initial] = useState<{ text: string; picked: Picked[] }>(() => {
@@ -155,7 +156,7 @@ export default function QuickEntry() {
 
   return (
     <main className="quick">
-      <h1>Быстрая запись</h1>
+      <TopBar title={SCREEN_TITLES.quickEntry} />
 
       <label className="sr-only" htmlFor="quick-text">
         Текст заметки

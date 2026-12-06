@@ -28,7 +28,7 @@ export function capacitorBridge(): NativeBridge {
       const response = await CapacitorHttp.post({
         url,
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        data: form,
+        data: new URLSearchParams(form).toString(),
       })
       return { status: response.status, data: response.data }
     },

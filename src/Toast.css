@@ -1,12 +1,17 @@
 .toast-area {
   position: fixed;
   right: 16px;
-  bottom: calc(76px + env(safe-area-inset-bottom));
+  bottom: calc(88px + env(safe-area-inset-bottom));
   left: 16px;
-  z-index: 20;
+  z-index: 35;
   max-width: 608px;
   margin: 0 auto;
   pointer-events: none;
+}
+
+/* В «Досье» справа внизу плавает кнопка «+»: поднимаем тосты выше неё */
+body:has(.fab) .toast-area {
+  bottom: calc(148px + env(safe-area-inset-bottom));
 }
 
 .toast {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { hasExactCard, matchCards } from './cardSearch'
+import { EMPTY_COPY, ROLE_LABELS } from './copy'
 import type { Picked } from './mentions'
 import type { Card, CardKind, LinkRole } from './storage'
 import './CardPicker.css'
@@ -7,8 +8,8 @@ import './CardPicker.css'
 export type { Picked } from './mentions'
 
 const ROLES: { role: LinkRole; label: string }[] = [
-  { role: 'with', label: 'Был со мной' },
-  { role: 'mentioned', label: 'Упомянут' },
+  { role: 'with', label: ROLE_LABELS.with },
+  { role: 'mentioned', label: ROLE_LABELS.mentioned },
 ]
 
 // Кнопки выбора: у человека две роли, у места одна кнопка
@@ -132,7 +133,7 @@ export default function CardPicker({
             </li>
           ))}
       </ul>
-      {found.length === 0 && !canCreate && <p className="empty">Пока пусто</p>}
+      {found.length === 0 && !canCreate && <p className="empty">{EMPTY_COPY.pickerEmpty}</p>}
     </dialog>
   )
 }

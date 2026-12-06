@@ -1,6 +1,8 @@
 import { useDeferredValue, useMemo, useState } from 'react'
 import CardFilterSheet from './CardFilterSheet'
+import { EMPTY_COPY, SCREEN_TITLES } from './copy'
 import { filterNotes } from './feedFilters'
+import TopBar from './TopBar'
 import NoteList from './NoteList'
 import { foldedFor, parseQuery } from './search'
 import { describeEvent, isUnreviewed, yearEvent } from './storage'
@@ -146,7 +148,7 @@ export default function Feed() {
 
   return (
     <main className="feed">
-      <h1>Лента</h1>
+      <TopBar title={SCREEN_TITLES.feed} />
 
       {conflicts.length > 0 && (
         <a
@@ -256,7 +258,9 @@ export default function Feed() {
         </section>
       )}
       {nothingFound && (
-        <p className="empty">{onlyUnreviewed ? 'Неразобранных нет' : 'Ничего не найдено'}</p>
+        <p className="empty">
+          {onlyUnreviewed ? EMPTY_COPY.feedAllReviewed : EMPTY_COPY.feedNoResults}
+        </p>
       )}
 
       {chooser && cards && (

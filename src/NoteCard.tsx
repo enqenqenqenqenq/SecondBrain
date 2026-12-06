@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
 import CardPicker from './CardPicker'
 import type { Picked } from './CardPicker'
+import { ROLE_LABELS_LOWER } from './copy'
 import { combineConflictTexts, diffWords } from './diffWords'
 import { buildCompletion, pruneMentions, splitMentions } from './mentions'
 import type { Picked as MentionPicked } from './mentions'
@@ -376,9 +377,7 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
             <a className="link-chip" href={`#/card/${encodeURIComponent(card.id)}`}>
               <span className="link-chip-name">{card.name}</span>
               {card.kind === 'person' && role && (
-                <span className="link-chip-role-text">
-                  {role === 'with' ? 'был со мной' : 'упомянут'}
-                </span>
+                <span className="link-chip-role-text">{ROLE_LABELS_LOWER[role]}</span>
               )}
             </a>
           </li>

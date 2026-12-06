@@ -38,6 +38,9 @@ export function dateGroupLabel(event: EventTime, now: Date): string {
   const targetUtc = Date.UTC(y, m - 1, d)
   const diffDays = Math.round((todayUtc - targetUtc) / MS_PER_DAY)
   if (diffDays === 0) return 'Сегодня'
+  if (diffDays === -1) return 'Завтра'
+  if (diffDays === -2) return 'Послезавтра'
+  if (diffDays < -2 && diffDays >= -7) return 'На ближайшей неделе'
   if (diffDays === 1) return 'Вчера'
   if (diffDays > 1 && diffDays < 7) return 'На этой неделе'
   if (y === now.getFullYear()) return `${GROUP_MONTHS[m - 1]} ${y}`

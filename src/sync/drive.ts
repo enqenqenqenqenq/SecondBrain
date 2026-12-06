@@ -1,3 +1,4 @@
+import { recordSyncDiagnostic } from './diagnostics'
 import type { RemoteFile, RemoteStore } from './types'
 
 // Google Диск, скрытая папка приложения (доступ drive.appdata). Запросы те же, что проверены на мини-приложении:
@@ -42,12 +43,21 @@ interface GoogleErrorBody {
 
 function classify(status: number, body: string): DriveError {
   let reason = ''
+  let details = ''
   try {
-    reason = (JSON.parse(body) as GoogleErrorBody).error?.errors?.[0]?.reason ?? ''
+    const parsed = JSON.parse(body) as GoogleErrorBody
+    reason = parsed.error?.errors?.[0]?.reason ?? ''
+    details = parsed.error?.message ?? ''
   } catch {
     // тело не JSON
   }
   const text = `Диск ответил ${status}${reason ? `, ${reason}` : ''}`
+  recordSyncDiagnostic({
+    stage: 'drive',
+    status,
+    code: reason || undefined,
+    message: details || text,
+  })
   if (status === 401) return new DriveError('auth', text, status)
   if (reason === 'storageQuotaExceeded')
     return new DriveError('quota', 'На Диске нет места', status)

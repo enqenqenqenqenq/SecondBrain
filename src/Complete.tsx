@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { MouseEvent } from 'react'
 import CardPicker from './CardPicker'
 import type { Picked } from './CardPicker'
+import { ROLE_LABELS_LOWER } from './copy'
 import MentionTextarea from './MentionTextarea'
 import { isApproximate } from './noteFormat'
 import { allUnreviewedNotes } from './review'
@@ -22,8 +23,8 @@ interface Item {
   role: LinkRole | null
 }
 
-const ROLE_LABEL: Record<LinkRole, string> = { with: 'был со мной', mentioned: 'упомянут' }
-// Роль по кругу: не указана, был со мной, упомянут
+const ROLE_LABEL: Record<LinkRole, string> = ROLE_LABELS_LOWER
+// Роль по кругу: не указана, вместе, в тексте
 const NEXT_ROLE: Record<string, LinkRole | null> = {
   none: 'with',
   with: 'mentioned',
@@ -243,10 +244,10 @@ export default function Complete({ id }: { id: string }) {
                 <button
                   type="button"
                   className="link-chip-role"
-                  aria-label={`Роль: ${item.role ? ROLE_LABEL[item.role] : 'не указана'}. Нажмите, чтобы изменить`}
+                  aria-label={`Роль: ${item.role ? ROLE_LABEL[item.role] : 'не выбрана'}. Нажмите, чтобы изменить`}
                   onClick={() => cycleRole(item.key)}
                 >
-                  {item.role ? ROLE_LABEL[item.role] : 'роль'}
+                  {item.role ? ROLE_LABEL[item.role] : 'как связан'}
                 </button>
               )}
               <button

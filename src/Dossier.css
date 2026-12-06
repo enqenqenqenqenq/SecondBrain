@@ -2,7 +2,7 @@
   box-sizing: border-box;
   max-width: 640px;
   margin: 0 auto;
-  padding: 16px 16px 96px;
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(156px + env(safe-area-inset-bottom));
 }
 
 .dossier h1 {
@@ -42,6 +42,7 @@
 }
 
 .dossier-row-sub {
+  overflow-wrap: anywhere;
   font-size: 12px;
   color: var(--text);
 }
@@ -52,9 +53,10 @@
 }
 
 .birthday-chip {
+  max-width: 100%;
   padding: 2px 10px;
+  overflow-wrap: anywhere;
   font-size: 11px;
-  white-space: nowrap;
   color: var(--text-h);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -63,7 +65,7 @@
 
 .fab {
   position: fixed;
-  right: 20px;
+  right: calc(20px + env(safe-area-inset-right));
   bottom: calc(84px + env(safe-area-inset-bottom));
   z-index: 5;
   width: 52px;

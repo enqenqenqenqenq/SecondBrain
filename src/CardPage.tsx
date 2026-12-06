@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
 import { buildCardSummary, monthlyActivity } from './cardAnalytics'
+import { EMPTY_COPY, ROLE_LABELS } from './copy'
 import EditCardSheet from './EditCardSheet'
 import { formatBirthday } from './noteFormat'
 import MergeSheet from './MergeSheet'
@@ -175,7 +176,7 @@ export default function CardPage({ id }: { id: string }) {
                 <span className="summary-value">
                   {summary.withCount} / {summary.mentionedCount}
                 </span>
-                <span className="summary-label">вместе / упомянут</span>
+                <span className="summary-label">вместе / в тексте</span>
               </div>
             )}
             {summary.lastPlace && (
@@ -249,8 +250,8 @@ export default function CardPage({ id }: { id: string }) {
               {(
                 [
                   { value: 'all', label: 'Все' },
-                  { value: 'with', label: 'Был со мной' },
-                  { value: 'mentioned', label: 'Упомянут' },
+                  { value: 'with', label: ROLE_LABELS.with },
+                  { value: 'mentioned', label: ROLE_LABELS.mentioned },
                 ] as const
               ).map((opt) => (
                 <button
@@ -299,7 +300,7 @@ export default function CardPage({ id }: { id: string }) {
           roles={card.kind === 'person' ? roles : undefined}
         />
       )}
-      {feed?.length === 0 && <p className="empty">Пока пусто</p>}
+      {feed?.length === 0 && <p className="empty">{EMPTY_COPY.cardNotesEmpty}</p>}
       {feed && feed.length > 0 && shownNotes.length === 0 && (
         <p className="empty">Ничего не найдено</p>
       )}

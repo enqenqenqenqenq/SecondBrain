@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { EMPTY_COPY } from './copy'
 import { matchCards } from './cardSearch'
 import type { Card } from './storage'
 import './CardPicker.css'
@@ -80,7 +81,7 @@ export default function CardFilterSheet({
           </li>
         ))}
       </ul>
-      {found.length === 0 && <p className="empty">Пока пусто</p>}
+      {found.length === 0 && <p className="empty">{EMPTY_COPY.pickerEmpty}</p>}
       {selectedId && (
         <button type="button" className="settings-button secondary" onClick={() => onSelect(null)}>
           Сбросить
