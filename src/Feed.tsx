@@ -78,6 +78,7 @@ export default function Feed() {
   const deferred = useDeferredValue(query)
   const words = useMemo(() => parseQuery(deferred), [deferred])
 
+  const conflicts = useMemo(() => notes?.filter((n) => n.conflictOf) ?? [], [notes])
   const unreviewedTotal = useMemo(() => notes?.filter(isUnreviewed).length ?? 0, [notes])
   // Записи выбранных людей и мест. Пока они читаются, список не показываем, чтобы он не мигал неотфильтрованным.
   const linkedReady =
@@ -147,6 +148,20 @@ export default function Feed() {
     <main className="feed">
       <h1>Лента</h1>
 
+      {conflicts.length > 0 && (
+        <a
+          className="conflict-banner"
+          href={`#/note/${encodeURIComponent(conflicts[0].id)}`}
+          role="alert"
+        >
+          <span>
+            Конфликтов синхронизации: {conflicts.length}. Нажмите, чтобы выбрать или объединить
+            версии
+          </span>
+          <span aria-hidden="true">›</span>
+        </a>
+      )}
+
       <div className="search">
         <svg className="search-icon" viewBox="0 0 20 20" aria-hidden="true">
           <circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.8" />
@@ -213,7 +228,33 @@ export default function Feed() {
       {shown && <NoteList notes={shown} now={now} words={words} noteCards={noteCards} grouped />}
 
       {failed && <p className="empty">Не удалось прочитать записи</p>}
-      {notes?.length === 0 && <p className="empty">Пока пусто</p>}
+      {notes?.length === 0 && (
+        <section className="onboarding" aria-label="Первое знакомство">
+          <h2>Добро пожаловать в SecondBrain</h2>
+          <ol>
+            <li>
+              <strong>Пишите мысли на ходу</strong> — поле ввода на вкладке «Запись» открыто сразу и
+              работает без интернета.
+            </li>
+            <li>
+              <strong>Ставьте @</strong>, чтобы сразу привязать человека или место, а дату можно
+              писать словами («вчера», «летом»).
+            </li>
+            <li>
+              <strong>Разбирайте в «Итогах»</strong> — превращайте быстрые черновики в связанные
+              досье.
+            </li>
+          </ol>
+          <div className="onboarding-actions">
+            <a className="onboarding-cta" href="#/">
+              Записать первую мысль
+            </a>
+            <a className="onboarding-secondary" href="#/settings">
+              Примеры в настройках
+            </a>
+          </div>
+        </section>
+      )}
       {nothingFound && (
         <p className="empty">{onlyUnreviewed ? 'Неразобранных нет' : 'Ничего не найдено'}</p>
       )}

@@ -251,3 +251,55 @@
   border: 1.5px solid var(--accent);
   border-radius: 18px;
 }
+
+.conflict-diff {
+  padding: 0 2px;
+  color: inherit;
+  background: var(--mark);
+  border-radius: 3px;
+}
+
+.conflict-compare {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.conflict-merge-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 96px;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text-h);
+  background: var(--bg);
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  resize: vertical;
+}
+
+.note-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.note-tool {
+  height: 30px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 15px;
+}
+
+.note-tool:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}

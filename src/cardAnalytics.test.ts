@@ -4,6 +4,7 @@ import {
   buildCardSummary,
   cardInitials,
   daysSinceEvent,
+  dossierOverview,
   longTimeNoSee,
   monthlyActivity,
   sortCards,
@@ -207,5 +208,25 @@ describe('sortCards и аватары', () => {
     expect(h1).toBe(h2)
     expect(h1).toBeGreaterThanOrEqual(0)
     expect(h1).toBeLessThan(360)
+  })
+
+  it('считает общую сводку аналитики по людям, местам и проценту разбора', () => {
+    const a = mkCard('a', 'Алиса', 'person')
+    const p = mkCard('p', 'Кафе', 'place')
+    const stats = new Map<string, CardStats>([
+      [a.id, { count: 4, last: dayEvent(2026, 11, 1), withCount: 2, lastWith: null }],
+      [p.id, { count: 2, last: dayEvent(2026, 11, 2), withCount: 0, lastWith: null }],
+    ])
+    const notes: Note[] = [
+      mkNote('1', dayEvent(2026, 11, 1)),
+      { ...mkNote('2', dayEvent(2026, 11, 2)), reviewedAt: null },
+    ]
+    const overview = dossierOverview([a, p], stats, notes)
+    expect(overview.peopleCount).toBe(1)
+    expect(overview.placesCount).toBe(1)
+    expect(overview.totalLinks).toBe(6)
+    expect(overview.reviewedPercent).toBe(50)
+    expect(overview.topPeople[0].card.id).toBe('a')
+    expect(overview.topPlaces[0].card.id).toBe('p')
   })
 })

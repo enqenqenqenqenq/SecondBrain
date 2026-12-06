@@ -4,7 +4,7 @@ import { BUILD } from './buildInfo'
 import { formatBytes, readDeviceStorage, requestPersistence } from './deviceStorage'
 import LockSection from './LockSection'
 import type { DeviceStorage } from './deviceStorage'
-import { cardStats, deleteAllData, isUnreviewed } from './storage'
+import { cardStats, deleteAllData, isUnreviewed, seedDemoExamples } from './storage'
 import { sync, useSync } from './sync'
 import SyncSection from './SyncSection'
 import { applyTheme, readTheme, saveTheme, THEME_OPTIONS } from './theme'
@@ -25,6 +25,8 @@ export default function Settings() {
   const [theme, setTheme] = useState<ThemeChoice>(readTheme)
   const [confirming, setConfirming] = useState(false)
   const [wiping, setWiping] = useState(false)
+  const [seeding, setSeeding] = useState(false)
+  const [seedInfo, setSeedInfo] = useState('')
   const synced = useSync().status.kind !== 'off'
 
   const peopleCount = useMemo(
@@ -48,6 +50,7 @@ export default function Settings() {
       })
       .catch(() => {})
     void readDeviceStorage().then((info) => alive && setDevice(info))
+
     return () => {
       alive = false
     }
@@ -79,6 +82,24 @@ export default function Settings() {
     } catch {
       setWiping(false)
       setWipeError(true)
+    }
+  }
+
+  async function fillExamples() {
+    if (seeding) return
+    setSeeding(true)
+    setSeedInfo('')
+    try {
+      const added = await seedDemoExamples()
+      const fresh = await cardStats()
+      let total = 0
+      for (const s of fresh.values()) total += s.count
+      setLinksCount(total)
+      setSeedInfo(`Добавлены примеры: ${added.notes} записей и ${added.cards} карточки.`)
+    } catch {
+      setSeedInfo('Не удалось добавить примеры.')
+    } finally {
+      setSeeding(false)
     }
   }
 
@@ -154,6 +175,19 @@ export default function Settings() {
         {denied && (
           <p className="hint">Браузер отказал. У установленного приложения он чаще соглашается.</p>
         )}
+        {notes?.length === 0 && (
+          <div className="settings-buttons" style={{ marginTop: 10 }}>
+            <button
+              type="button"
+              className="settings-button secondary"
+              disabled={seeding}
+              onClick={() => void fillExamples()}
+            >
+              {seeding ? 'Добавляю…' : 'Заполнить примерами'}
+            </button>
+          </div>
+        )}
+        {seedInfo && <p className="hint">{seedInfo}</p>}
         <p className="hint">
           {synced
             ? 'Записи хранятся на этом устройстве и на вашем Google Диске в зашифрованном виде.'

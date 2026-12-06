@@ -146,3 +146,56 @@ export async function seedNotes(count: number, options: Omit<SeedOptions, 'devic
 export function removeSeededNotes(): Promise<number> {
   return db.notes.where('tagIds').equals(SEED_TAG).delete()
 }
+
+// Наполняет пустую базу понятными примерами для первого знакомства и демонстрации
+export async function seedDemoExamples(): Promise<{ notes: number; cards: number }> {
+  const { createNote } = await import('./notes')
+  const { createCard } = await import('./cards')
+  const { linkNote } = await import('./links')
+  const now = new Date()
+
+  const anna = await createCard({
+    kind: 'person',
+    name: 'Анна',
+    aliases: ['Аня'],
+    description: 'Коллега по учебному проекту',
+    birthday: { month: 12, day: 20, year: 2005 },
+    facts: [{ label: 'Telegram', value: '@anna_dev' }],
+  })
+  const dmitry = await createCard({
+    kind: 'person',
+    name: 'Дмитрий',
+    description: 'Дизайнер интерфейса',
+    facts: [{ label: 'Откуда знакомы', value: 'Хакатон 2025' }],
+  })
+  const cafe = await createCard({
+    kind: 'place',
+    name: 'Кафе Уют',
+    address: 'ул. Пушкина, 12',
+    description: 'Тихое место для обсуждения идей',
+  })
+
+  const d0 = dayEvent(now.getFullYear(), now.getMonth() + 1, now.getDate())
+  const old = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 40)
+  const dOld = dayEvent(old.getFullYear(), old.getMonth() + 1, old.getDate())
+  const dWeek = dayEvent(now.getFullYear(), now.getMonth() + 1, Math.max(1, now.getDate() - 3))
+
+  const n1 = await createNote(
+    'Обсудили с Анной архитектуру и проверили офлайн-режим в кафе Уют',
+    d0,
+  )
+  await linkNote(n1.id, anna.id, 'with')
+  await linkNote(n1.id, cafe.id)
+
+  const n2 = await createNote('Договорились с Дмитрием обновить иконки нижней панели', dWeek)
+  await linkNote(n2.id, dmitry.id, 'with')
+
+  const n3 = await createNote('С Дмитрием пили кофе в кафе Уют и намечали план на декабрь', dOld)
+  await linkNote(n3.id, dmitry.id, 'with')
+  await linkNote(n3.id, cafe.id)
+
+  const n4 = await createNote('Надо купить подарок Анне ко дню рождения', d0)
+  await linkNote(n4.id, anna.id, 'mentioned')
+
+  return { notes: 4, cards: 3 }
+}

@@ -58,6 +58,42 @@ export default function App() {
     }
   }
 
+  useEffect(() => {
+    if (lock !== 'open') return
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null
+      const typing =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      if (document.querySelector('dialog[open]')) return
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        const tabs = ['#/', '#/feed', '#/review', '#/dossier', '#/settings']
+        const index = Number(e.key) - 1
+        if (index >= 0 && index < tabs.length) {
+          e.preventDefault()
+          window.location.hash = tabs[index]
+        }
+        return
+      }
+      if (typing || e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.key === '/') {
+        const search = document.querySelector<HTMLInputElement>('.search input')
+        if (search) {
+          e.preventDefault()
+          search.focus()
+        }
+      } else if (e.key === 'n' || e.key === 'N' || e.key === 'т' || e.key === 'Т') {
+        e.preventDefault()
+        window.location.hash = '#/'
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [lock])
+
   if (lock === 'checking') return null
   if (lock === 'locked') return <LockScreen onUnlock={() => setLock('open')} />
 

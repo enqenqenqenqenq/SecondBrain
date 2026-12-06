@@ -1,6 +1,6 @@
 import { overlaps } from './feedFilters'
-import { monthEvent } from './storage'
-import type { Card, CardFeedEntry, CardStats, EventTime, RelatedCard } from './storage'
+import { isUnreviewed, monthEvent } from './storage'
+import type { Card, CardFeedEntry, CardStats, EventTime, Note, RelatedCard } from './storage'
 
 const MS_PER_DAY = 86_400_000
 const SHORT_MONTHS = [
@@ -181,4 +181,46 @@ export function avatarHue(name: string): number {
     hash = (hash * 31 + name.charCodeAt(i)) >>> 0
   }
   return hash % 360
+}
+
+export interface DossierOverview {
+  peopleCount: number
+  placesCount: number
+  totalLinks: number
+  reviewedPercent: number
+  topPeople: { card: Card; count: number }[]
+  topPlaces: { card: Card; count: number }[]
+}
+
+// Общая сводка аналитики по всем людям, местам и связям без ИИ
+export function dossierOverview(
+  cards: Card[],
+  stats: Map<string, CardStats>,
+  notes: Note[],
+): DossierOverview {
+  const people = cards.filter((c) => c.kind === 'person')
+  const places = cards.filter((c) => c.kind === 'place')
+  let totalLinks = 0
+  for (const s of stats.values()) totalLinks += s.count
+
+  const aliveNotes = notes.filter((n) => n.deletedAt === null)
+  const reviewedCount = aliveNotes.filter((n) => !isUnreviewed(n)).length
+  const reviewedPercent =
+    aliveNotes.length > 0 ? Math.round((reviewedCount / aliveNotes.length) * 100) : 0
+
+  const topOf = (list: Card[]) =>
+    list
+      .map((card) => ({ card, count: stats.get(card.id)?.count ?? 0 }))
+      .filter((item) => item.count > 0)
+      .sort((a, b) => b.count - a.count || byName(a.card.name, b.card.name))
+      .slice(0, 5)
+
+  return {
+    peopleCount: people.length,
+    placesCount: places.length,
+    totalLinks,
+    reviewedPercent,
+    topPeople: topOf(people),
+    topPlaces: topOf(places),
+  }
 }

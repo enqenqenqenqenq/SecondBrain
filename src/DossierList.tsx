@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { upcomingBirthdays } from './birthdays'
-import { avatarHue, cardInitials, longTimeNoSee, sortCards } from './cardAnalytics'
+import { avatarHue, cardInitials, dossierOverview, longTimeNoSee, sortCards } from './cardAnalytics'
 import type { DossierSort } from './cardAnalytics'
 import { matchCards } from './cardSearch'
 import NewCardSheet from './NewCardSheet'
@@ -9,6 +9,7 @@ import { withUnit } from './plural'
 import { describeEvent, watchCardStats } from './storage'
 import type { Card, CardKind, CardStats } from './storage'
 import { useCards } from './useCards'
+import { useNotes } from './useNotes'
 import { useNow } from './useNow'
 import './Dossier.css'
 
@@ -46,6 +47,7 @@ function useCardStats(): Map<string, CardStats> | null {
 // Список досье: люди и места отдельными вкладками, поиск по имени и прозвищу, сортировка и напоминания
 export default function DossierList() {
   const cards = useCards()
+  const { notes } = useNotes()
   const stats = useCardStats()
   const now = useNow()
   const [kind, setKind] = useState(saved.kind)
@@ -77,6 +79,10 @@ export default function DossierList() {
   const stale = useMemo(
     () => (cards && stats ? longTimeNoSee(cards, stats, now, 2, 30, 5) : []),
     [cards, stats, now],
+  )
+  const overview = useMemo(
+    () => (cards && stats && notes ? dossierOverview(cards, stats, notes) : null),
+    [cards, stats, notes],
   )
 
   function changeKind(value: CardKind) {
@@ -141,6 +147,52 @@ export default function DossierList() {
             </button>
           ))}
         </div>
+      )}
+
+      {overview && (overview.totalLinks > 0 || (notes?.length ?? 0) > 0) && !query.trim() && (
+        <details className="dossier-overview">
+          <summary>
+            Сводка по связям · {overview.totalLinks} · разобрано {overview.reviewedPercent}%
+          </summary>
+          <div className="overview-body">
+            {overview.topPeople.length > 0 && (
+              <div>
+                <span className="overview-subtitle">Топ людей</span>
+                <ul className="related-list">
+                  {overview.topPeople.map((item) => (
+                    <li key={item.card.id}>
+                      <a
+                        className="related-chip person"
+                        href={`#/card/${encodeURIComponent(item.card.id)}`}
+                      >
+                        <span className="related-name">{item.card.name}</span>
+                        <span className="related-count">{item.count}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {overview.topPlaces.length > 0 && (
+              <div>
+                <span className="overview-subtitle">Топ мест</span>
+                <ul className="related-list">
+                  {overview.topPlaces.map((item) => (
+                    <li key={item.card.id}>
+                      <a
+                        className="related-chip place"
+                        href={`#/card/${encodeURIComponent(item.card.id)}`}
+                      >
+                        <span className="related-name">{item.card.name}</span>
+                        <span className="related-count">{item.count}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </details>
       )}
 
       {soon.length > 0 && (

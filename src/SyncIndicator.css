@@ -1,8 +1,11 @@
-.sync-indicator {
+.sync-indicator-wrap {
   position: fixed;
   top: calc(12px + env(safe-area-inset-top));
   right: calc(16px + env(safe-area-inset-right));
   z-index: 15;
+}
+
+.sync-indicator {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -80,6 +83,78 @@
 
 /* На экранах с верхней панелью действий (.bar в «Дополнении» и правке записи) индикатор
    уходит, чтобы не перекрывать кнопку «Готово» */
-body:has(.bar) .sync-indicator {
+body:has(.bar) .sync-indicator-wrap {
   display: none;
+}
+
+.sync-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(280px, calc(100vw - 32px));
+  padding: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 16%);
+}
+
+.sync-popover-status {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.sync-popover-meta {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 10px;
+  font-size: 12px;
+}
+
+.sync-popover-meta > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sync-popover-meta dt {
+  color: var(--text);
+}
+
+.sync-popover-meta dd {
+  margin: 0;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.sync-popover-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sync-popover-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 34px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-h);
+  text-decoration: none;
+  cursor: pointer;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.sync-popover-btn.primary {
+  color: var(--accent-contrast);
+  background: var(--accent);
+  border-color: var(--accent);
 }

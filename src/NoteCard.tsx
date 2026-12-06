@@ -1,14 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
+import CardPicker from './CardPicker'
+import type { Picked } from './CardPicker'
+import { combineConflictTexts, diffWords } from './diffWords'
 import { buildCompletion, pruneMentions, splitMentions } from './mentions'
-import type { Picked } from './mentions'
+import type { Picked as MentionPicked } from './mentions'
 import MentionTextarea from './MentionTextarea'
 import { isApproximate } from './noteFormat'
 import {
   completeNote,
+  createCard,
   describeEvent,
   eventAt,
+  linkNote,
   markReviewed,
+  mergeConflictNotes,
   resolveConflict,
   unmarkReviewed,
   updateNote,
@@ -22,8 +28,22 @@ import { useCards } from './useCards'
 import { useNow } from './useNow'
 import './NoteCard.css'
 
-// Начало текста для сравнения версий
-const snippet = (text: string) => (text.length > 160 ? `${text.slice(0, 160)}…` : text)
+// Полный текст для сравнения версий без обрезки
+function DiffText({ text, other }: { text: string; other: string }) {
+  return (
+    <>
+      {diffWords(text, other).map((part, i) =>
+        part.changed ? (
+          <mark key={i} className="conflict-diff">
+            {part.text}
+          </mark>
+        ) : (
+          part.text
+        ),
+      )}
+    </>
+  )
+}
 
 // Назад в то место, откуда пришли, а если пришли по прямой ссылке, то в ленту
 function goBack(e: MouseEvent<HTMLAnchorElement>) {
@@ -42,10 +62,14 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
   const [timeOpen, setTimeOpen] = useState(false)
   const [markError, setMarkError] = useState(false)
   const [linked, setLinked] = useState<CardOfNote[]>([])
-  const [mentions, setMentions] = useState<Picked[]>([])
+  const [mentions, setMentions] = useState<MentionPicked[]>([])
   // Если запись это копия при конфликте, здесь запись, из которой она получилась. И копии этой записи.
   const [original, setOriginal] = useState<Note | undefined>(undefined)
   const [copies, setCopies] = useState<Note[]>([])
+  const [mergingConflict, setMergingConflict] = useState(false)
+  const [mergedDraft, setMergedDraft] = useState('')
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [copied, setCopied] = useState(false)
   const cards = useCards()
   const dialogRef = useRef<HTMLDialogElement>(null)
   const now = useNow()
@@ -83,6 +107,49 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
       if (keptId !== id) window.location.hash = `#/note/${encodeURIComponent(keptId)}`
     } catch {
       setError(true)
+    }
+  }
+
+  async function submitConflictMerge() {
+    if (!mergedDraft.trim()) return
+    try {
+      const { keptId } = await mergeConflictNotes(id, mergedDraft)
+      setMergingConflict(false)
+      if (keptId !== id) window.location.hash = `#/note/${encodeURIComponent(keptId)}`
+    } catch {
+      setError(true)
+    }
+  }
+
+  async function quickPick(picked: Picked) {
+    setPickerOpen(false)
+    try {
+      if ('cardId' in picked) {
+        await linkNote(id, picked.cardId, picked.role)
+      } else {
+        const created = await createCard(picked.newCard)
+        await linkNote(id, created.id, picked.role)
+      }
+    } catch {
+      setError(true)
+    }
+  }
+
+  async function copyNoteText(value: string) {
+    try {
+      await navigator.clipboard?.writeText(value)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2000)
+    } catch {
+      // буфер обмена может быть недоступен в незащищённом контексте
+    }
+  }
+
+  async function shareNoteText(value: string) {
+    try {
+      await navigator.share?.({ text: value })
+    } catch {
+      // пользователь отменил меню «Поделиться»
     }
   }
 
@@ -184,41 +251,84 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
       {note.conflictOf && (
         <section className="conflict" aria-labelledby="conflict-title">
           <h2 id="conflict-title">Копия при конфликте</h2>
-          <p>Запись изменили на двух устройствах. Это одна из версий, ничего не потеряно.</p>
+          <p>Запись изменили на двух устройствах. Отличия подсвечены, ничего не потеряно.</p>
           {original && (
-            <>
-              <p className="conflict-label">Другая версия:</p>
-              <a className="conflict-quote" href={`#/note/${encodeURIComponent(original.id)}`}>
-                {snippet(original.text)}
-              </a>
-            </>
+            <div className="conflict-compare">
+              <div>
+                <p className="conflict-label">Эта версия:</p>
+                <div className="conflict-quote">
+                  <DiffText text={note.text} other={original.text} />
+                </div>
+              </div>
+              <div>
+                <p className="conflict-label">Другая версия:</p>
+                <a className="conflict-quote" href={`#/note/${encodeURIComponent(original.id)}`}>
+                  <DiffText text={original.text} other={note.text} />
+                </a>
+              </div>
+            </div>
           )}
-          <div className="conflict-actions">
-            <button type="button" onClick={() => void resolve('copy')}>
-              Оставить эту
-            </button>
-            {original && (
-              <button type="button" onClick={() => void resolve('original')}>
-                Оставить другую
+          {mergingConflict ? (
+            <div className="conflict-merge-box">
+              <textarea
+                className="conflict-merge-input"
+                rows={4}
+                aria-label="Итоговый текст"
+                value={mergedDraft}
+                onChange={(e) => setMergedDraft(e.target.value)}
+              />
+              <div className="conflict-actions">
+                <button
+                  type="button"
+                  disabled={!mergedDraft.trim()}
+                  onClick={() => void submitConflictMerge()}
+                >
+                  Сохранить объединённую
+                </button>
+                <button type="button" onClick={() => setMergingConflict(false)}>
+                  Отмена
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="conflict-actions">
+              <button type="button" onClick={() => void resolve('copy')}>
+                Оставить эту
               </button>
-            )}
-            <button type="button" onClick={() => void resolve('both')}>
-              Оставить обе
-            </button>
-          </div>
+              {original && (
+                <button type="button" onClick={() => void resolve('original')}>
+                  Оставить другую
+                </button>
+              )}
+              <button type="button" onClick={() => void resolve('both')}>
+                Оставить обе
+              </button>
+              {original && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMergedDraft(combineConflictTexts(original.text, note.text))
+                    setMergingConflict(true)
+                  }}
+                >
+                  Объединить в одну
+                </button>
+              )}
+            </div>
+          )}
         </section>
       )}
       {copies.length > 0 && (
         <section className="conflict" aria-labelledby="copies-title">
           <h2 id="copies-title">Есть копия при конфликте</h2>
-          <p>Запись изменили на двух устройствах. Другая версия сохранена отдельно.</p>
+          <p>Запись изменили на двух устройствах. Нажмите на копию для сравнения и объединения.</p>
           {copies.map((copy) => (
             <a
               key={copy.id}
               className="conflict-quote"
               href={`#/note/${encodeURIComponent(copy.id)}`}
             >
-              {snippet(copy.text)}
+              <DiffText text={copy.text} other={note.text} />
             </a>
           ))}
         </section>
@@ -238,6 +348,17 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
         )}
       </p>
 
+      <div className="note-tools">
+        <button type="button" className="note-tool" onClick={() => void copyNoteText(note.text)}>
+          {copied ? 'Скопировано ✓' : 'Скопировать'}
+        </button>
+        {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
+          <button type="button" className="note-tool" onClick={() => void shareNoteText(note.text)}>
+            Поделиться
+          </button>
+        )}
+      </div>
+
       <span className={isApproximate(note) ? 'when approx' : 'when'}>
         {describeEvent(note.event, now)}
       </span>
@@ -249,22 +370,27 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
       </p>
       {error && <p className="empty">Не удалось сохранить время</p>}
 
-      {linked.length > 0 && (
-        <ul className="link-chips card-links" aria-label="Люди и места">
-          {linked.map(({ card, role }) => (
-            <li key={card.id}>
-              <a className="link-chip" href={`#/card/${encodeURIComponent(card.id)}`}>
-                <span className="link-chip-name">{card.name}</span>
-                {card.kind === 'person' && role && (
-                  <span className="link-chip-role-text">
-                    {role === 'with' ? 'был со мной' : 'упомянут'}
-                  </span>
-                )}
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ul className="link-chips card-links" aria-label="Люди и места">
+        {linked.map(({ card, role }) => (
+          <li key={card.id}>
+            <a className="link-chip" href={`#/card/${encodeURIComponent(card.id)}`}>
+              <span className="link-chip-name">{card.name}</span>
+              {card.kind === 'person' && role && (
+                <span className="link-chip-role-text">
+                  {role === 'with' ? 'был со мной' : 'упомянут'}
+                </span>
+              )}
+            </a>
+          </li>
+        ))}
+        {cards && (
+          <li>
+            <button type="button" className="link-chip add" onClick={() => setPickerOpen(true)}>
+              + Связать
+            </button>
+          </li>
+        )}
+      </ul>
 
       <p className="hint">Записано: {describeEvent(eventAt(new Date(note.createdAt)), now)}</p>
       {note.reviewedAt !== null && (
@@ -295,6 +421,14 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
           now={now}
           onSave={(event) => void saveTime(event)}
           onClose={() => setTimeOpen(false)}
+        />
+      )}
+
+      {pickerOpen && cards && (
+        <CardPicker
+          cards={cards.filter((c) => !linked.some((l) => l.card.id === c.id))}
+          onPick={(p) => void quickPick(p)}
+          onClose={() => setPickerOpen(false)}
         />
       )}
 

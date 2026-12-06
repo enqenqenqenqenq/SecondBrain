@@ -65,3 +65,38 @@ export async function resolveConflict(
     return { keptId: copy.id }
   })
 }
+
+// Объединяет две версии конфликта в одну запись с отредактированным текстом
+export async function mergeConflictNotes(
+  copyId: string,
+  mergedText: string,
+): Promise<{ keptId: string }> {
+  const clean = mergedText.trim()
+  if (!clean) throw new Error('Текст объединённой записи не может быть пустым')
+  const deviceId = await getDeviceId()
+  return db.transaction('rw', db.notes, async () => {
+    const copy = await db.notes.get(copyId)
+    if (!copy || copy.deletedAt !== null || !copy.conflictOf) {
+      throw new Error('Это не копия при конфликте')
+    }
+    const original = await db.notes.get(copy.conflictOf)
+    const originalAlive = original !== undefined && original.deletedAt === null
+    const now = Date.now()
+    const touch = (n: Note, changes: Partial<Note>): Note => ({
+      ...n,
+      ...changes,
+      updatedAt: now,
+      rev: n.rev + 1,
+      clock: bumpClock(n.clock, deviceId),
+      deviceId,
+    })
+
+    if (original && originalAlive) {
+      await db.notes.put(touch(original, { text: clean }))
+      await db.notes.put(touch(copy, { deletedAt: now }))
+      return { keptId: original.id }
+    }
+    await db.notes.put(touch(copy, { text: clean, conflictOf: null }))
+    return { keptId: copy.id }
+  })
+}

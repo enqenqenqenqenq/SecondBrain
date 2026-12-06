@@ -99,7 +99,26 @@ export default function SyncSection() {
 
   return (
     <section aria-labelledby="settings-sync">
-      <h2 id="settings-sync">Синхронизация</h2>
+      <h2 id="settings-sync">Синхронизация и обмен данными</h2>
+
+      <div className="sync-modes" aria-label="Варианты хранения и обмена">
+        <div className={!connected ? 'sync-mode active' : 'sync-mode'}>
+          <strong>1. Только это устройство</strong>
+          <span>Автономная работа в браузере или приложении без интернета и аккаунта.</span>
+        </div>
+        <div className={connected ? 'sync-mode active' : 'sync-mode'}>
+          <strong>2. Облако (личный Google Диск)</strong>
+          <span>
+            Автосинхронизация с шифрованием AES-GCM-256 на устройстве. Сервера разработчиков нет.
+          </span>
+        </div>
+        <div className="sync-mode">
+          <strong>3. Перенос файлом (JSON)</strong>
+          <span>
+            Ручное слияние без Google-аккаунта и сети — в разделе «Копия данных» сразу ниже.
+          </span>
+        </div>
+      </div>
 
       <dl>
         <div>

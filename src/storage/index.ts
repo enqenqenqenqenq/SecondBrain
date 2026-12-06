@@ -43,7 +43,12 @@ export {
   watchCardStats,
 } from './links'
 export type { CardOfNote, CardFeedEntry, CardStats, RelatedCard } from './links'
-export { listConflictCopies, watchConflictCopies, resolveConflict } from './conflicts'
+export {
+  listConflictCopies,
+  watchConflictCopies,
+  resolveConflict,
+  mergeConflictNotes,
+} from './conflicts'
 export type { ConflictChoice } from './conflicts'
 export { completeNote } from './complete'
 export type { CompleteInput, CompleteLink, CompleteResult } from './complete'
@@ -72,7 +77,7 @@ export {
   isValidEvent,
 } from './fuzzyTime'
 export type { Season } from './fuzzyTime'
-export { seedNotes, removeSeededNotes, generateNotes, SEED_TAG } from './seed'
+export { seedNotes, removeSeededNotes, generateNotes, seedDemoExamples, SEED_TAG } from './seed'
 export type {
   Note,
   NotePatch,

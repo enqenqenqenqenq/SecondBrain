@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { markUnlocked, verifyPin } from './lock'
 import './LockScreen.css'
+
+const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Очистить', '0', '⌫'] as const
+const MAX_PIN = 12
 
 // Экран входа: приложение открывается только после верного кода. Пока код не введён,
 // ни один раздел не показывается, поэтому данные не мелькнут на экране.
@@ -8,14 +11,9 @@ export default function LockScreen({ onUnlock }: { onUnlock: () => void }) {
   const [pin, setPin] = useState('')
   const [error, setError] = useState(false)
   const [busy, setBusy] = useState(false)
-  const ref = useRef<HTMLInputElement>(null)
 
-  useEffect(() => {
-    ref.current?.focus()
-  }, [])
-
-  async function submit() {
-    if (busy || !pin) return
+  const submit = useCallback(async () => {
+    if (busy || pin.length < 4) return
     setBusy(true)
     setError(false)
     const ok = await verifyPin(pin)
@@ -23,41 +21,112 @@ export default function LockScreen({ onUnlock }: { onUnlock: () => void }) {
     if (!ok) {
       setError(true)
       setPin('')
-      ref.current?.focus()
       return
     }
     markUnlocked()
     onUnlock()
-  }
+  }, [busy, onUnlock, pin])
+
+  const pushDigit = useCallback((digit: string) => {
+    setError(false)
+    setPin((prev) => (prev.length >= MAX_PIN ? prev : prev + digit))
+  }, [])
+
+  const backspace = useCallback(() => {
+    setError(false)
+    setPin((prev) => prev.slice(0, -1))
+  }, [])
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (busy) return
+      if (/^[0-9]$/.test(e.key)) {
+        e.preventDefault()
+        pushDigit(e.key)
+      } else if (e.key === 'Backspace') {
+        e.preventDefault()
+        backspace()
+      } else if (e.key === 'Enter') {
+        e.preventDefault()
+        void submit()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [backspace, busy, pushDigit, submit])
+
+  const dotsCount = Math.max(4, pin.length)
 
   return (
     <main className="lock">
       <h1 className="lock-title">Вход</h1>
       <p className="lock-hint">Введите код, чтобы открыть записи</p>
-      <input
-        ref={ref}
-        className="lock-input"
-        type="password"
-        inputMode="numeric"
-        autoComplete="off"
-        aria-label="Код входа"
-        value={pin}
-        onChange={(e) => {
-          setPin(e.target.value.replace(/\D/g, ''))
-          setError(false)
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') void submit()
-        }}
-      />
-      {error && <p className="lock-error">Код не подошёл</p>}
+
+      <div className="pin-dots" aria-label={`Введено цифр: ${pin.length}`}>
+        {Array.from({ length: dotsCount }, (_, i) => (
+          <span key={i} className={i < pin.length ? 'pin-dot filled' : 'pin-dot'} />
+        ))}
+      </div>
+
+      {error && (
+        <p className="lock-error" role="alert">
+          Код не подошёл
+        </p>
+      )}
+
+      <div className="pin-pad" role="group" aria-label="Цифровая клавиатура">
+        {KEYS.map((key) => {
+          if (key === 'Очистить') {
+            return (
+              <button
+                key={key}
+                type="button"
+                className="pin-key aux"
+                disabled={busy || pin.length === 0}
+                onClick={() => {
+                  setError(false)
+                  setPin('')
+                }}
+              >
+                {key}
+              </button>
+            )
+          }
+          if (key === '⌫') {
+            return (
+              <button
+                key={key}
+                type="button"
+                className="pin-key aux"
+                aria-label="Стереть цифру"
+                disabled={busy || pin.length === 0}
+                onClick={backspace}
+              >
+                ⌫
+              </button>
+            )
+          }
+          return (
+            <button
+              key={key}
+              type="button"
+              className="pin-key"
+              disabled={busy}
+              onClick={() => pushDigit(key)}
+            >
+              {key}
+            </button>
+          )
+        })}
+      </div>
+
       <button
         type="button"
         className="lock-submit"
         onClick={() => void submit()}
         disabled={busy || pin.length < 4}
       >
-        Открыть
+        {busy ? 'Проверяю…' : 'Открыть'}
       </button>
       <p className="lock-note">
         Код хранится на этом устройстве в виде отпечатка. Если забыть код, открыть записи можно

@@ -6,6 +6,7 @@ import {
   getNote,
   listConflictCopies,
   listNotes,
+  mergeConflictNotes,
   resolveConflict,
   watchConflictCopies,
 } from './index'
@@ -148,5 +149,14 @@ describe('разбор копии человеком', () => {
     await db.notes.bulkAdd([one, two])
     await resolveConflict(one.id, 'both')
     expect((await listConflictCopies(original.id)).map((n) => n.text)).toEqual(['два'])
+  })
+
+  it('объединяет две версии конфликта в одну запись и скрывает копию', async () => {
+    const { original, copy } = await withCopy()
+    const { keptId } = await mergeConflictNotes(copy.id, 'вариант объединённый')
+    expect(keptId).toBe(original.id)
+    expect((await getNote(original.id))?.text).toBe('вариант объединённый')
+    expect(await getNote(copy.id)).toBeUndefined()
+    expect(await listConflictCopies(original.id)).toEqual([])
   })
 })
