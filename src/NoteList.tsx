@@ -2,8 +2,9 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useWindowVirtualizer } from '@tanstack/react-virtual'
 import { ROLE_LABELS_LOWER } from './copy'
 import { dateGroupLabel, isApproximate } from './noteFormat'
+import { isFutureNote, isNoteDone, isOverdueTask, isTaskLike, NOTE_KIND_LABELS } from './planning'
 import { findRanges, makeSnippet, splitByRanges } from './search'
-import { describeEvent, isUnreviewed } from './storage'
+import { describeEvent, isUnreviewed, toggleNoteDone } from './storage'
 import type { CardOfNote, LinkRole, Note } from './storage'
 import './NoteList.css'
 
@@ -95,28 +96,72 @@ export default function NoteList({
         const cardsOfNote = noteCards?.get(note.id) ?? []
         const shownCards = cardsOfNote.slice(0, 3)
         const extraCards = cardsOfNote.length - shownCards.length
+        const taskLike = isTaskLike(note)
+        const done = isNoteDone(note)
+        const future = isFutureNote(note, now)
+        const overdue = isOverdueTask(note, now)
+        const rowClass = [
+          'row',
+          future && !done ? 'is-future' : '',
+          overdue ? 'is-overdue' : '',
+          done ? 'is-done' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')
+        const checklist = note.checklist ?? []
+        const checkDone = checklist.filter((c) => c.done).length
         return (
           <a
             key={note.id}
             href={`#/note/${encodeURIComponent(note.id)}`}
             data-index={item.index}
             ref={virtualizer.measureElement}
-            className="row"
+            className={rowClass}
             style={{
               transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)`,
             }}
           >
             {groupHeading && <div className="row-group">{groupHeading}</div>}
-            <div className={words.length > 0 ? 'row-text searching' : 'row-text'}>
-              <RowText text={note.text} words={words} />
+            <div className="row-body">
+              {taskLike && (
+                <button
+                  type="button"
+                  className={done ? 'task-check done' : 'task-check'}
+                  aria-label={done ? 'Снять отметку выполнения' : 'Отметить выполненной'}
+                  aria-pressed={done}
+                  onClick={(e) => {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    void toggleNoteDone(note.id)
+                  }}
+                >
+                  {done ? '✓' : ''}
+                </button>
+              )}
+              <div className="row-content">
+                {note.title && <div className="row-title">{note.title}</div>}
+                <div className={words.length > 0 ? 'row-text searching' : 'row-text'}>
+                  <RowText text={note.text} words={words} />
+                </div>
+              </div>
             </div>
             <div className="row-meta">
               {isUnreviewed(note) && (
                 <span className="unreviewed-dot" title="Не разобрано" aria-label="Не разобрано" />
               )}
+              {note.kind && note.kind !== 'note' && (
+                <span className={`kind-pill kind-${note.kind}`}>{NOTE_KIND_LABELS[note.kind]}</span>
+              )}
               <span className={isApproximate(note) ? 'when approx' : 'when'}>
                 {describeEvent(note.event, now)}
               </span>
+              {overdue && <span className="overdue-pill">Просрочено</span>}
+              {future && !done && !overdue && <span className="future-pill">Впереди</span>}
+              {checklist.length > 0 && (
+                <span className="check-pill">
+                  ☑ {checkDone}/{checklist.length}
+                </span>
+              )}
               {note.conflictOf && <span className="role">копия при конфликте</span>}
               {roles?.get(note.id) && (
                 <span className="role">{ROLE_LABELS_LOWER[roles.get(note.id)!]}</span>

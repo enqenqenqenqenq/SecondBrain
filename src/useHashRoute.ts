@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 export type Route =
   | { name: 'entry' }
+  | { name: 'compose' }
   | { name: 'feed' }
   | { name: 'note'; id: string }
   | { name: 'complete'; id: string }
@@ -13,6 +14,7 @@ export type Route =
 
 const read = (): Route => {
   const hash = window.location.hash
+  if (hash === '#/compose') return { name: 'compose' }
   if (hash === '#/feed') return { name: 'feed' }
   if (hash === '#/settings') return { name: 'settings' }
   if (hash === '#/dossier') return { name: 'dossier' }

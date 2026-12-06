@@ -9,10 +9,13 @@ export {
   restoreNote,
   markReviewed,
   unmarkReviewed,
+  toggleNoteDone,
+  toggleChecklistItem,
   watchNotes,
   watchNote,
   isUnreviewed,
 } from './notes'
+export type { CreateNoteOptions } from './notes'
 export {
   createCard,
   getCard,
@@ -74,13 +77,17 @@ export {
   seasonEvent,
   yearEvent,
   rangeEvent,
+  spanEvent,
+  daySpanEvent,
   isValidEvent,
 } from './fuzzyTime'
 export type { Season } from './fuzzyTime'
 export { seedNotes, removeSeededNotes, generateNotes, seedDemoExamples, SEED_TAG } from './seed'
 export type {
   Note,
+  NoteKind,
   NotePatch,
+  ChecklistItem,
   EventTime,
   Precision,
   ListOptions,

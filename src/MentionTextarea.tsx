@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, RefObject, TextareaHTMLAttributes } from 'react'
 import { hasExactCard, matchCards } from './cardSearch'
 import { applyMention, findMention, mentionRole } from './mentions'
@@ -19,6 +19,7 @@ export default function MentionTextarea({
   onPick,
   inputRef,
   onKeyDown,
+  autoGrow = false,
   ...rest
 }: {
   cards: Card[]
@@ -26,6 +27,7 @@ export default function MentionTextarea({
   onChange: (value: string) => void
   onPick: (picked: Picked) => void
   inputRef?: RefObject<HTMLTextAreaElement | null>
+  autoGrow?: boolean
 } & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'>) {
   const ownRef = useRef<HTMLTextAreaElement>(null)
   const ref = inputRef ?? ownRef
@@ -51,6 +53,14 @@ export default function MentionTextarea({
   const mentionKey = mention ? value.slice(0, mention.start + 1) : null
   const visible = mention !== null && dismissed !== mentionKey && options.length > 0
   const current = Math.min(active, Math.max(options.length - 1, 0))
+
+  useLayoutEffect(() => {
+    if (!autoGrow || value.length < 0) return
+    const el = ref.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 420)}px`
+  }, [autoGrow, value, ref])
 
   // Если под полем мало места (например, экран узкий или прокручен вниз), раскрываем список вверх
   useEffect(() => {

@@ -1,11 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import { changePrecision, draftFromEvent, eventFromDraft, timePresets } from './timeDraft'
-import { dayEvent, minuteEvent, monthEvent, rangeEvent, seasonEvent, yearEvent } from './storage'
+import {
+  dayEvent,
+  daySpanEvent,
+  minuteEvent,
+  monthEvent,
+  rangeEvent,
+  seasonEvent,
+  spanEvent,
+  yearEvent,
+} from './storage'
 
 describe('круг: время в ввод и обратно', () => {
   it.each([
     ['минута', minuteEvent(2024, 7, 15, 12, 30)],
     ['день', dayEvent(2023, 3, 3)],
+    ['многодневный промежуток', daySpanEvent(2026, 12, 10, 2026, 12, 15)],
+    ['промежуток со временем', spanEvent(2026, 12, 10, 9, 0, 2026, 12, 10, 11, 30)],
     ['месяц', monthEvent(2024, 2)],
     ['лето', seasonEvent(2024, 'summer')],
     ['зима, начало в декабре прошлого года', seasonEvent(2023, 'winter')],
@@ -120,14 +131,20 @@ describe('быстрые пресеты дат', () => {
     expect(presets.map((p) => p.label)).toEqual([
       'Сейчас',
       'Сегодня',
+      'Завтра',
+      'Послезавтра',
+      'Через неделю',
       'Вчера',
       'Неделю назад',
       'Этот месяц',
+      'Следующий месяц',
       'Прошлым летом',
     ])
     expect(presets[0].event).toEqual(minuteEvent(2026, 11, 17, 14, 5))
-    expect(presets[2].event).toEqual(dayEvent(2026, 11, 16))
-    expect(presets[5].event).toEqual(seasonEvent(2026, 'summer'))
+    expect(presets[2].event).toEqual(dayEvent(2026, 11, 18))
+    expect(presets[4].event).toEqual(dayEvent(2026, 11, 24))
+    expect(presets[5].event).toEqual(dayEvent(2026, 11, 16))
+    expect(presets[9].event).toEqual(seasonEvent(2026, 'summer'))
   })
 
   it('учитывает список разрешённых точностей и прошлое лето весной', () => {

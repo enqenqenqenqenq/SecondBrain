@@ -8,6 +8,7 @@ import { buildCompletion, pruneMentions, splitMentions } from './mentions'
 import type { Picked as MentionPicked } from './mentions'
 import MentionTextarea from './MentionTextarea'
 import { isApproximate } from './noteFormat'
+import { isNoteDone, isOverdueTask, isTaskLike, NOTE_KIND_LABELS, postponeEvent } from './planning'
 import {
   completeNote,
   createCard,
@@ -17,13 +18,15 @@ import {
   markReviewed,
   mergeConflictNotes,
   resolveConflict,
+  toggleChecklistItem,
+  toggleNoteDone,
   unmarkReviewed,
   updateNote,
   watchCardsOfNote,
   watchConflictCopies,
   watchNote,
 } from './storage'
-import type { CardOfNote, ConflictChoice, EventTime, Note } from './storage'
+import type { CardOfNote, ConflictChoice, EventTime, Note, NoteKind } from './storage'
 import TimeSheet from './TimeSheet'
 import { useCards } from './useCards'
 import { useNow } from './useNow'
@@ -59,6 +62,8 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
   const [note, setNote] = useState<Note | undefined | null>(null)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState('')
+  const [draftTitle, setDraftTitle] = useState('')
+  const [draftKind, setDraftKind] = useState<NoteKind>('note')
   const [error, setError] = useState(false)
   const [timeOpen, setTimeOpen] = useState(false)
   const [markError, setMarkError] = useState(false)
@@ -156,6 +161,8 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
 
   function startEdit(current: Note) {
     setDraft(current.text)
+    setDraftTitle(current.title ?? '')
+    setDraftKind(current.kind ?? 'note')
     setMentions([])
     setError(false)
     setEditing(true)
@@ -175,16 +182,26 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
   async function saveEdit(current: Note) {
     const value = draft.trim()
     if (!value) return
+    const nextTitle = draftTitle.trim()
+    const currentKind = current.kind ?? 'note'
     // Упоминания, которые из текста стёрли, не привязываем
     const picked = pruneMentions(draft, mentions, cards ?? [])
-    if (value === current.text && picked.length === 0) {
+    if (
+      value === current.text &&
+      nextTitle === (current.title ?? '') &&
+      draftKind === currentKind &&
+      picked.length === 0
+    ) {
       setEditing(false)
       return
     }
     try {
-      if (picked.length === 0) {
-        await updateNote(id, { text: value })
-      } else {
+      await updateNote(id, {
+        text: value,
+        title: nextTitle,
+        kind: draftKind,
+      })
+      if (picked.length > 0) {
         const base = linked.map((l) => ({ cardId: l.card.id, role: l.role }))
         await completeNote(id, { text: value, ...buildCompletion(base, picked) })
       }
@@ -221,6 +238,29 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
           >
             Готово
           </button>
+        </div>
+        <div className="note-edit-meta">
+          <div className="note-edit-kinds" role="group" aria-label="Тип записи">
+            {(['note', 'event', 'task', 'agreement'] as const).map((k) => (
+              <button
+                key={k}
+                type="button"
+                className="note-tool"
+                aria-pressed={draftKind === k}
+                onClick={() => setDraftKind(k)}
+              >
+                {NOTE_KIND_LABELS[k]}
+              </button>
+            ))}
+          </div>
+          <input
+            type="text"
+            className="note-edit-title"
+            placeholder="Заголовок (необязательно)"
+            aria-label="Заголовок"
+            value={draftTitle}
+            onChange={(e) => setDraftTitle(e.target.value)}
+          />
         </div>
         <label className="sr-only" htmlFor="note-draft">
           Текст записи
@@ -334,7 +374,11 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
           ))}
         </section>
       )}
-      <p className="card-text">
+      {note.kind && note.kind !== 'note' && (
+        <span className="note-kind-badge">{NOTE_KIND_LABELS[note.kind]}</span>
+      )}
+      {note.title && <h2 className="note-heading">{note.title}</h2>}
+      <p className={isNoteDone(note) ? 'card-text is-done' : 'card-text'}>
         {splitMentions(
           note.text,
           linked.map((l) => ({ id: l.card.id, name: l.card.name })),
@@ -348,6 +392,65 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
           ),
         )}
       </p>
+
+      {isTaskLike(note) && (
+        <div className="note-task-bar">
+          <button
+            type="button"
+            className={isNoteDone(note) ? 'note-tool active' : 'note-tool'}
+            onClick={() => void toggleNoteDone(note.id)}
+          >
+            {isNoteDone(note) ? '✓ Выполнено' : 'Отметить выполненной'}
+          </button>
+          {isOverdueTask(note, now) && (
+            <>
+              <button
+                type="button"
+                className="note-tool"
+                onClick={() => void saveTime(postponeEvent(note.event, 'today', now))}
+              >
+                На сегодня
+              </button>
+              <button
+                type="button"
+                className="note-tool"
+                onClick={() => void saveTime(postponeEvent(note.event, 'tomorrow', now))}
+              >
+                На завтра
+              </button>
+              <button
+                type="button"
+                className="note-tool"
+                onClick={() => void saveTime(postponeEvent(note.event, 'nextWeek', now))}
+              >
+                +7 дней
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      {note.checklist && note.checklist.length > 0 && (
+        <section className="note-checklist" aria-label="Чек-лист">
+          <p className="hint">
+            Чек-лист: {note.checklist.filter((c) => c.done).length} из {note.checklist.length}
+          </p>
+          <ul>
+            {note.checklist.map((item) => (
+              <li key={item.id}>
+                <label className={item.done ? 'note-check-item done' : 'note-check-item'}>
+                  <input
+                    type="checkbox"
+                    checked={item.done}
+                    onChange={() => void toggleChecklistItem(note.id, item.id)}
+                  />
+                  <span>{item.text}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="note-tools">
         <button type="button" className="note-tool" onClick={() => void copyNoteText(note.text)}>

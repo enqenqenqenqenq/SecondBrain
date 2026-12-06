@@ -1,6 +1,14 @@
 import type { Clock } from './clock'
 
-export type Precision = 'minute' | 'day' | 'month' | 'season' | 'year' | 'range'
+export type Precision = 'minute' | 'day' | 'month' | 'season' | 'year' | 'range' | 'span'
+
+export type NoteKind = 'note' | 'event' | 'task' | 'agreement'
+
+export interface ChecklistItem {
+  id: string
+  text: string
+  done: boolean
+}
 
 // Время события: период от from до to, строки вида 2024-06-01T00:00
 export interface EventTime {
@@ -12,6 +20,10 @@ export interface EventTime {
 export interface Note {
   id: string
   text: string
+  title?: string
+  kind?: NoteKind
+  doneAt?: number | null
+  checklist?: ChecklistItem[]
   event: EventTime
   timeIsAuto: boolean
   reviewedAt: number | null
@@ -27,6 +39,10 @@ export interface Note {
 
 export interface NotePatch {
   text?: string
+  title?: string
+  kind?: NoteKind
+  doneAt?: number | null
+  checklist?: ChecklistItem[]
   event?: EventTime
   tagIds?: string[]
   reviewedAt?: number | null

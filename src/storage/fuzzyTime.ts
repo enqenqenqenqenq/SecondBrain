@@ -85,6 +85,35 @@ export function rangeEvent(fromYear: number, toYear: number): EventTime {
   return { precision: 'range', from: stamp(fromYear, 1, 1), to: stamp(toYear, 12, 31, 23, 59) }
 }
 
+export function spanEvent(
+  fromYear: number,
+  fromMonth: number,
+  fromDay: number,
+  fromHour: number,
+  fromMinute: number,
+  toYear: number,
+  toMonth: number,
+  toDay: number,
+  toHour: number,
+  toMinute: number,
+): EventTime {
+  const start = minuteEvent(fromYear, fromMonth, fromDay, fromHour, fromMinute)
+  const end = minuteEvent(toYear, toMonth, toDay, toHour, toMinute)
+  check(start.from <= end.to, 'Начало промежутка позже конца')
+  return { precision: 'span', from: start.from, to: end.to }
+}
+
+export function daySpanEvent(
+  fromYear: number,
+  fromMonth: number,
+  fromDay: number,
+  toYear: number,
+  toMonth: number,
+  toDay: number,
+): EventTime {
+  return spanEvent(fromYear, fromMonth, fromDay, 0, 0, toYear, toMonth, toDay, 23, 59)
+}
+
 const FORMAT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/
 
 function parse(s: string): [number, number, number, number, number] | null {
@@ -131,6 +160,20 @@ export function isValidEvent(event: EventTime): boolean {
         break
       case 'range':
         expected = rangeEvent(from[0], to[0])
+        break
+      case 'span':
+        expected = spanEvent(
+          from[0],
+          from[1],
+          from[2],
+          from[3],
+          from[4],
+          to[0],
+          to[1],
+          to[2],
+          to[3],
+          to[4],
+        )
         break
       default:
         return false

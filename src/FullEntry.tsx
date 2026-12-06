@@ -1,0 +1,364 @@
+import { useMemo, useRef, useState } from 'react'
+import CardPicker from './CardPicker'
+import { takeComposePrefill } from './composePrefill'
+import { ROLE_LABELS_LOWER } from './copy'
+import { buildCompletion, pruneMentions } from './mentions'
+import type { Picked } from './mentions'
+import MentionTextarea from './MentionTextarea'
+import { isApproximate } from './noteFormat'
+import { NOTE_KIND_LABELS } from './planning'
+import { completeNote, createNote, dayEvent, describeEvent, eventAt } from './storage'
+import type { ChecklistItem, EventTime, LinkRole, NoteKind } from './storage'
+import { parseTimeFromText } from './timeFromText'
+import TimeSheet from './TimeSheet'
+import TopBar from './TopBar'
+import { useCards } from './useCards'
+import { useNow } from './useNow'
+import './FullEntry.css'
+
+const KINDS: NoteKind[] = ['note', 'event', 'task', 'agreement']
+
+const nextRole = (role: LinkRole | null): LinkRole | null =>
+  role === 'with' ? 'mentioned' : role === 'mentioned' ? null : 'with'
+
+export default function FullEntry() {
+  const [initial] = useState(() => takeComposePrefill())
+  const [kind, setKind] = useState<NoteKind>(initial?.kind ?? 'note')
+  const [title, setTitle] = useState(initial?.title ?? '')
+  const [text, setText] = useState(initial?.text ?? '')
+  const [picked, setPicked] = useState<Picked[]>(initial?.picked ?? [])
+  const [manualEvent, setManualEvent] = useState<EventTime | null>(initial?.event ?? null)
+  const [dismissedKey, setDismissedKey] = useState<string | null>(null)
+  const [timeOpen, setTimeOpen] = useState(false)
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [checklist, setChecklist] = useState<ChecklistItem[]>([])
+  const [newCheckText, setNewCheckText] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState(false)
+
+  const cards = useCards()
+  const now = useNow()
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+
+  const fromText = useMemo(() => parseTimeFromText(text, now), [text, now])
+  const fromTextKey = fromText ? `${fromText.from}|${fromText.to}` : null
+  const activeFromText = fromText && fromTextKey !== dismissedKey ? fromText : null
+  const activeEvent = manualEvent ?? activeFromText ?? eventAt(now)
+  const isCustomTime = manualEvent !== null || activeFromText !== null
+
+  const cardMap = useMemo(() => new Map((cards ?? []).map((c) => [c.id, c])), [cards])
+  const activeMentions = useMemo(
+    () => pruneMentions(text, picked, cards ?? []),
+    [text, picked, cards],
+  )
+  // Отдельная привязка из CardPicker хранится в picked, даже если в тексте нет @Имя:
+  // оставляем и активные @-упоминания, и карточки, добавленные вручную кнопкой «+ Связать».
+  const [explicitPicked, setExplicitPicked] = useState<Picked[]>([])
+  const allLinked = useMemo(() => {
+    const result: Picked[] = [...activeMentions]
+    for (const item of explicitPicked) {
+      if ('cardId' in item && result.some((r) => 'cardId' in r && r.cardId === item.cardId)) {
+        continue
+      }
+      result.push(item)
+    }
+    return result
+  }, [activeMentions, explicitPicked])
+
+  const linkedIds = useMemo(
+    () =>
+      new Set(
+        allLinked
+          .filter((i): i is Extract<Picked, { cardId: string }> => 'cardId' in i)
+          .map((i) => i.cardId),
+      ),
+    [allLinked],
+  )
+  const freeCards = useMemo(
+    () => (cards ?? []).filter((c) => !linkedIds.has(c.id)),
+    [cards, linkedIds],
+  )
+
+  function addChecklistItem() {
+    const clean = newCheckText.trim()
+    if (!clean) return
+    setChecklist((list) => [...list, { id: crypto.randomUUID(), text: clean, done: false }])
+    setNewCheckText('')
+  }
+
+  function shiftDay(offset: number) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset)
+    setManualEvent(dayEvent(d.getFullYear(), d.getMonth() + 1, d.getDate()))
+  }
+
+  async function save() {
+    const cleanBody = text.trim() || title.trim()
+    if (!cleanBody || saving) return
+    setSaving(true)
+    setError(false)
+    try {
+      const note = await createNote(cleanBody, isCustomTime ? activeEvent : undefined, {
+        title: title.trim() || undefined,
+        kind,
+        checklist: checklist.filter((i) => i.text.trim() !== ''),
+        markReviewed: true,
+      })
+      if (allLinked.length > 0) {
+        await completeNote(note.id, buildCompletion([], allLinked))
+      }
+      window.location.hash = '#/feed'
+    } catch {
+      setError(true)
+      setSaving(false)
+    }
+  }
+
+  return (
+    <main className="full-entry">
+      <TopBar
+        title="Обычная запись"
+        left={
+          <a className="back" href="#/feed">
+            ‹ Лента
+          </a>
+        }
+      />
+
+      <div className="full-kinds" role="group" aria-label="Тип записи">
+        {KINDS.map((k) => (
+          <button
+            key={k}
+            type="button"
+            className="full-kind-btn"
+            aria-pressed={kind === k}
+            onClick={() => setKind(k)}
+          >
+            {NOTE_KIND_LABELS[k]}
+          </button>
+        ))}
+      </div>
+
+      <label className="full-field">
+        <span className="field-title">Заголовок (необязательно)</span>
+        <input
+          type="text"
+          className="full-title-input"
+          placeholder={
+            kind === 'task'
+              ? 'Например: Подготовить документы'
+              : kind === 'agreement'
+                ? 'Например: Договорились созвониться в четверг'
+                : 'Короткое название для ленты и календаря'
+          }
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+        />
+      </label>
+
+      <div className="full-field">
+        <label className="field-title" htmlFor="full-text">
+          Подробности
+        </label>
+        <MentionTextarea
+          id="full-text"
+          inputRef={inputRef}
+          cards={cards ?? []}
+          value={text}
+          onChange={setText}
+          onPick={(p) => setPicked((list) => [...list, p])}
+          autoGrow
+          placeholder="Опишите детали… Можно упомянуть человека через @ или указать дату словами"
+        />
+      </div>
+
+      <section className="full-section" aria-label="Дата, время или промежуток">
+        <span className="field-title">Когда</span>
+        <div className="full-time-presets">
+          <button type="button" className="chip" onClick={() => shiftDay(0)}>
+            Сегодня
+          </button>
+          <button type="button" className="chip" onClick={() => shiftDay(1)}>
+            Завтра
+          </button>
+          <button type="button" className="chip" onClick={() => shiftDay(7)}>
+            Через неделю
+          </button>
+          <button
+            type="button"
+            className={isCustomTime ? 'chip from-text' : 'chip'}
+            onClick={() => setTimeOpen(true)}
+          >
+            Промежуток / выбрать…
+          </button>
+        </div>
+        <div className="full-time-current">
+          <span className={isApproximate({ event: activeEvent } as never) ? 'when approx' : 'when'}>
+            {describeEvent(activeEvent, now)}
+          </span>
+          {isCustomTime && (
+            <button
+              type="button"
+              className="chip-clear"
+              aria-label="Сбросить выбранное время"
+              onClick={() => {
+                setManualEvent(null)
+                if (fromTextKey) setDismissedKey(fromTextKey)
+              }}
+            >
+              ×
+            </button>
+          )}
+        </div>
+      </section>
+
+      <section className="full-section" aria-label="Чек-лист">
+        <span className="field-title">Чек-лист</span>
+        {checklist.length > 0 && (
+          <ul className="full-checklist">
+            {checklist.map((item) => (
+              <li key={item.id} className="full-check-row">
+                <input
+                  type="checkbox"
+                  checked={item.done}
+                  aria-label={`Отметить: ${item.text}`}
+                  onChange={() =>
+                    setChecklist((list) =>
+                      list.map((entry) =>
+                        entry.id === item.id ? { ...entry, done: !entry.done } : entry,
+                      ),
+                    )
+                  }
+                />
+                <input
+                  type="text"
+                  className={item.done ? 'full-check-text done' : 'full-check-text'}
+                  value={item.text}
+                  onChange={(e) =>
+                    setChecklist((list) =>
+                      list.map((entry) =>
+                        entry.id === item.id ? { ...entry, text: e.target.value } : entry,
+                      ),
+                    )
+                  }
+                />
+                <button
+                  type="button"
+                  className="full-check-del"
+                  aria-label={`Удалить пункт ${item.text}`}
+                  onClick={() => setChecklist((list) => list.filter((e) => e.id !== item.id))}
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="full-check-add">
+          <input
+            type="text"
+            className="full-check-input"
+            placeholder="Добавить пункт списка…"
+            value={newCheckText}
+            onChange={(e) => setNewCheckText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                addChecklistItem()
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="chip"
+            disabled={!newCheckText.trim()}
+            onClick={addChecklistItem}
+          >
+            + Пункт
+          </button>
+        </div>
+      </section>
+
+      <section className="full-section" aria-label="Люди и места">
+        <span className="field-title">Люди и места</span>
+        <ul className="link-chips">
+          {allLinked.map((item, idx) => {
+            const existing = 'cardId' in item ? cardMap.get(item.cardId) : undefined
+            const name = existing?.name ?? ('newCard' in item ? item.newCard.name : '')
+            const itemKind = existing?.kind ?? ('newCard' in item ? item.newCard.kind : 'person')
+            if (!name) return null
+            const isExplicit = explicitPicked.includes(item)
+            return (
+              <li key={idx} className={`link-chip ${itemKind}`}>
+                <span className="link-chip-name">{name}</span>
+                {itemKind === 'person' && (
+                  <button
+                    type="button"
+                    className="link-chip-role"
+                    onClick={() => {
+                      const setter = isExplicit ? setExplicitPicked : setPicked
+                      setter((list) =>
+                        list.map((e) => (e === item ? { ...e, role: nextRole(e.role) } : e)),
+                      )
+                    }}
+                  >
+                    {item.role ? ROLE_LABELS_LOWER[item.role] : 'как связан'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="link-chip-remove"
+                  aria-label={`Убрать: ${name}`}
+                  onClick={() => {
+                    const setter = isExplicit ? setExplicitPicked : setPicked
+                    setter((list) => list.filter((e) => e !== item))
+                  }}
+                >
+                  ×
+                </button>
+              </li>
+            )
+          })}
+          <li>
+            <button type="button" className="link-chip add" onClick={() => setPickerOpen(true)}>
+              + Добавить человека или место
+            </button>
+          </li>
+        </ul>
+      </section>
+
+      {error && <p className="empty">Не удалось сохранить запись. Текст остался на экране.</p>}
+
+      <button
+        type="button"
+        className="save full-save"
+        disabled={(!text.trim() && !title.trim()) || saving}
+        onClick={() => void save()}
+      >
+        {saving ? 'Сохраняем…' : 'Сохранить запись'}
+      </button>
+
+      {timeOpen && (
+        <TimeSheet
+          event={activeEvent}
+          now={now}
+          onSave={(ev) => {
+            setManualEvent(ev)
+            setTimeOpen(false)
+          }}
+          onClose={() => setTimeOpen(false)}
+        />
+      )}
+
+      {pickerOpen && (
+        <CardPicker
+          cards={freeCards}
+          onPick={(p) => {
+            setExplicitPicked((list) => [...list, p])
+            setPickerOpen(false)
+          }}
+          onClose={() => setPickerOpen(false)}
+        />
+      )}
+    </main>
+  )
+}

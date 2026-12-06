@@ -157,6 +157,62 @@ export default function TimeSheet({
           </div>
         )}
 
+        {draft.precision === 'span' && (
+          <>
+            <div className="row-fields">
+              <label>
+                <span className="field-label">С даты</span>
+                <input
+                  type="date"
+                  value={draft.date}
+                  onChange={(e) =>
+                    set({
+                      date: e.target.value,
+                      ...(e.target.value > draft.toDate ? { toDate: e.target.value } : {}),
+                    })
+                  }
+                />
+              </label>
+              <label>
+                <span className="field-label">По дату</span>
+                <input
+                  type="date"
+                  value={draft.toDate}
+                  onChange={(e) => set({ toDate: e.target.value })}
+                />
+              </label>
+            </div>
+            <label className="sync-check">
+              <input
+                type="checkbox"
+                checked={draft.spanTimed}
+                onChange={(e) => set({ spanTimed: e.target.checked })}
+              />
+              Указать точные часы
+            </label>
+            {draft.spanTimed && (
+              <div className="row-fields">
+                <label>
+                  <span className="field-label">С времени</span>
+                  <input
+                    type="time"
+                    value={draft.time}
+                    onChange={(e) => set({ time: e.target.value })}
+                  />
+                </label>
+                <label>
+                  <span className="field-label">По время</span>
+                  <input
+                    type="time"
+                    value={draft.toTime}
+                    onChange={(e) => set({ toTime: e.target.value })}
+                  />
+                </label>
+              </div>
+            )}
+          </>
+        )}
+
         {draft.precision === 'month' && (
           <>
             <label>

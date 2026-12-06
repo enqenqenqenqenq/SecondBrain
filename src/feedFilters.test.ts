@@ -240,3 +240,19 @@ describe('люди и места', () => {
     expect(run(notes, { linked: [first], period: yearEvent(2019) })).toEqual([])
   })
 })
+
+describe('фильтр прошлое / будущее / задачи', () => {
+  const now = new Date(2026, 11, 6, 12, 0)
+  const items: Note[] = [
+    note('прошлая мысль', minuteEvent(2026, 12, 5, 10, 0)),
+    { ...note('будущая задача', dayEvent(2026, 12, 8)), kind: 'task' },
+    { ...note('прошлая задача', dayEvent(2026, 12, 4)), kind: 'task' },
+  ]
+
+  it('разделяет прошлое, будущее и задачи', () => {
+    expect(run(items, { scope: 'past', now })).toEqual(['прошлая мысль', 'прошлая задача'])
+    expect(run(items, { scope: 'future', now })).toEqual(['будущая задача'])
+    expect(run(items, { scope: 'tasks', now })).toEqual(['будущая задача', 'прошлая задача'])
+    expect(hasFilters({ ...none, scope: 'future' })).toBe(true)
+  })
+})

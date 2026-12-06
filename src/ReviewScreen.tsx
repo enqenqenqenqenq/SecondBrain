@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { EMPTY_COPY, SCREEN_TITLES } from './copy'
 import NoteList from './NoteList'
+import { upcomingNotes } from './planning'
 import TopBar from './TopBar'
 import { allUnreviewedNotes, dayReview } from './review'
 import { dayEvent, describeEvent } from './storage'
@@ -25,6 +26,7 @@ export default function Review() {
   )
   const review = useMemo(() => (notes ? dayReview(notes, targetDate) : null), [notes, targetDate])
   const allPending = useMemo(() => (notes ? allUnreviewedNotes(notes) : []), [notes])
+  const upcoming = useMemo(() => (notes ? upcomingNotes(notes, now, 7) : []), [notes, now])
 
   // Разбираем с самой давней записи дня: она первая потеряется из памяти
   const next = review?.unreviewed.at(-1)
@@ -115,6 +117,15 @@ export default function Review() {
                 EMPTY_COPY.reviewDayEmpty
               )}
             </p>
+          )}
+
+          {upcoming.length > 0 && (
+            <section aria-labelledby="review-upcoming-title">
+              <h2 id="review-upcoming-title" className="review-title">
+                Планы на 7 дней <span className="count-badge">{upcoming.length}</span>
+              </h2>
+              <NoteList notes={upcoming} now={now} noteCards={noteCards} />
+            </section>
           )}
         </>
       )}

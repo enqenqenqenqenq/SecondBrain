@@ -53,6 +53,21 @@ const DAY_SHIFTS: Record<string, number> = {
   вчера: -1,
   позавчера: -2,
   завтра: 1,
+  послезавтра: 2,
+}
+
+// ISO день недели (пн=1..вс=7)
+const WEEKDAYS: Record<string, number> = {
+  понедельник: 1,
+  вторник: 2,
+  среду: 3,
+  среда: 3,
+  четверг: 4,
+  пятницу: 5,
+  пятница: 5,
+  субботу: 6,
+  суббота: 6,
+  воскресенье: 7,
 }
 
 // Часть суток без числа: «вечером» значит сегодня вечером
@@ -105,9 +120,36 @@ function findTime(text: string): { hours: number; minutes: number } | null {
   return { hours, minutes: 0 }
 }
 
-function findDayShift(text: string): number | null {
+function findDayShift(text: string, now: Date): number | null {
   for (const [name, shift] of Object.entries(DAY_SHIFTS)) {
     if (find(text, word(name))) return shift
+  }
+  // «через день», «через неделю», «через 3 дня», «через 2 недели»
+  if (find(text, word('через\\s+день'))) return 1
+  if (find(text, word('через\\s+недел[юе]'))) return 7
+  const inDays = find(text, word('через\\s+(\\d{1,3})\\s+д(?:ень|ня|ней)'))
+  if (inDays) {
+    const n = Number(inDays[1])
+    if (n >= 1 && n <= 366) return n
+  }
+  const inWeeks = find(text, word('через\\s+(\\d{1,2})\\s+недел[иь]'))
+  if (inWeeks) {
+    const n = Number(inWeeks[1])
+    if (n >= 1 && n <= 52) return n * 7
+  }
+  // «в пятницу», «в следующую среду»
+  const weekdayMatch = find(
+    text,
+    word(`в\\s+(?:(следующ[а-яё]*)\\s+)?(${Object.keys(WEEKDAYS).join('|')})`),
+  )
+  if (weekdayMatch) {
+    const targetIso = WEEKDAYS[weekdayMatch[2]]
+    const curIso = now.getDay() || 7
+    const isNextWeek = Boolean(weekdayMatch[1])
+    if (isNextWeek) {
+      return targetIso - curIso + 7
+    }
+    return (targetIso - curIso + 7) % 7 || 7
   }
   for (const part of DAY_PARTS) {
     if (find(text, word(part))) return 0
@@ -121,15 +163,16 @@ function findYearNumber(text: string): number | null {
   return found ? Number(found[1]) : null
 }
 
-// Год словами: «в прошлом году», «в позапрошлом году», «в этом году»
+// Год словами: «в прошлом году», «в позапрошлом году», «в этом году», «в следующем году»
 function findYearShift(text: string): number | null {
   const found = find(
     text,
-    word('(позапрошл[а-яё]*|прошл[а-яё]*|эт[а-яё]*)\\s+(?:год[а-яё]*|лет[а-яё]*)'),
+    word('(позапрошл[а-яё]*|прошл[а-яё]*|эт[а-яё]*|следующ[а-яё]*)\\s+(?:год[а-яё]*|лет[а-яё]*)'),
   )
   if (!found) return null
   if (found[1].startsWith('позапрошл')) return -2
   if (found[1].startsWith('прошл')) return -1
+  if (found[1].startsWith('следующ')) return 1
   return 0
 }
 
@@ -154,13 +197,12 @@ function findMonth(text: string): { year: number; month: number } | null {
   }
 }
 
-// Сезон: «летом», «прошлым летом», «летом 2019». Сдвиг (прошлым, позапрошлым) хранится
-// отрицательным числом лет, точный год — самим годом.
+// Сезон: «летом», «прошлым летом», «летом 2019», «следующим летом».
 function findSeason(text: string): { season: Season; year: number | null } | null {
   const found = find(
     text,
     word(
-      `(позапрошл[а-яё]*|прошл[а-яё]*|этим)\\s+(${Object.keys(SEASON_WORDS).join('|')})|(${Object.keys(
+      `(позапрошл[а-яё]*|прошл[а-яё]*|этим|следующ[а-яё]*)\\s+(${Object.keys(SEASON_WORDS).join('|')})|(${Object.keys(
         SEASON_WORDS,
       ).join('|')})(?:\\s+(\\d{4}))?`,
     ),
@@ -170,7 +212,15 @@ function findSeason(text: string): { season: Season; year: number | null } | nul
   const season = SEASON_WORDS[name]
   if (!season) return null
   const shiftWord = found[1] ?? ''
-  const shift = shiftWord.startsWith('позапрошл') ? -2 : shiftWord ? -1 : null
+  const shift = shiftWord.startsWith('позапрошл')
+    ? -2
+    : shiftWord.startsWith('следующ')
+      ? 1
+      : shiftWord.startsWith('прошл')
+        ? -1
+        : shiftWord
+          ? 0
+          : null
   const explicit = found[4] ? Number(found[4]) : null
   return { season, year: explicit ?? shift }
 }
@@ -212,7 +262,7 @@ export function parseTimeFromText(text: string, now: Date = new Date()): EventTi
       : safeEvent(() => dayEvent(year, date.month, date.day))
   }
 
-  const shift = findDayShift(flat)
+  const shift = findDayShift(flat, now)
   if (shift !== null) {
     const [y, m, d] = dayOf(plusDays(now, shift))
     const time = findTime(flat)
@@ -221,13 +271,24 @@ export function parseTimeFromText(text: string, now: Date = new Date()): EventTi
       : safeEvent(() => dayEvent(y, m, d))
   }
 
+  if (find(flat, word('через\\s+месяц'))) {
+    const targetMonth = now.getMonth() + 2
+    const y = targetMonth > 12 ? now.getFullYear() + 1 : now.getFullYear()
+    const m = targetMonth > 12 ? 1 : targetMonth
+    return safeEvent(() => monthEvent(y, m))
+  }
+
   const season = findSeason(flat)
   if (season) {
     let year: number
     if (season.year === null) {
       year = season.season === 'winter' ? winterLabel(now) : now.getFullYear()
+    } else if (season.year === 0) {
+      year = now.getFullYear()
+    } else if (season.year === 1 || season.year < 0) {
+      year = now.getFullYear() + season.year
     } else {
-      year = season.year < 0 ? now.getFullYear() + season.year : season.year
+      year = season.year
     }
     if (year < 1) return null
     return safeEvent(() => seasonEvent(year, season.season))

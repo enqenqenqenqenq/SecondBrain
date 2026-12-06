@@ -87,4 +87,16 @@ describe('describeEvent', () => {
       '2021 год',
     )
   })
+
+  it('промежуток часов и многодневный интервал', () => {
+    expect(describeEvent(make('span', '2026-11-18T10:00', '2026-11-18T12:30'), now)).toBe(
+      'Завтра, 10:00–12:30',
+    )
+    expect(describeEvent(make('span', '2026-11-18T00:00', '2026-11-22T23:59'), now)).toBe(
+      '18–22 ноября',
+    )
+    expect(describeEvent(make('span', '2026-11-29T00:00', '2026-12-03T23:59'), now)).toBe(
+      '29 ноября – 3 декабря',
+    )
+  })
 })

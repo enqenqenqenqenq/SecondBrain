@@ -6,11 +6,25 @@ import { parseTimeFromText } from './timeFromText'
 const now = new Date(2026, 10, 20, 15, 0)
 
 describe('относительные дни', () => {
-  it('вчера, сегодня, позавчера, завтра', () => {
+  it('вчера, сегодня, позавчера, завтра, послезавтра', () => {
     expect(parseTimeFromText('вчера ходил в кино', now)).toEqual(dayEvent(2026, 11, 19))
     expect(parseTimeFromText('сегодня созвон', now)).toEqual(dayEvent(2026, 11, 20))
     expect(parseTimeFromText('позавчера был у врача', now)).toEqual(dayEvent(2026, 11, 18))
     expect(parseTimeFromText('завтра встреча', now)).toEqual(dayEvent(2026, 11, 21))
+    expect(parseTimeFromText('послезавтра поездка', now)).toEqual(dayEvent(2026, 11, 22))
+  })
+
+  it('будущие сдвиги: через N дней, через неделю, день недели, через месяц', () => {
+    // 20 ноя 2026 — пятница
+    expect(parseTimeFromText('через день сдать отчёт', now)).toEqual(dayEvent(2026, 11, 21))
+    expect(parseTimeFromText('через 3 дня к стоматологу в 10:00', now)).toEqual(
+      minuteEvent(2026, 11, 23, 10, 0),
+    )
+    expect(parseTimeFromText('через неделю созвон', now)).toEqual(dayEvent(2026, 11, 27))
+    expect(parseTimeFromText('через 2 недели поездка', now)).toEqual(dayEvent(2026, 12, 4))
+    expect(parseTimeFromText('в понедельник защита', now)).toEqual(dayEvent(2026, 11, 23))
+    expect(parseTimeFromText('в следующую субботу на дачу', now)).toEqual(dayEvent(2026, 11, 28))
+    expect(parseTimeFromText('через месяц подвести итоги', now)).toEqual(monthEvent(2026, 12))
   })
 
   it('вчера и точное время вместе дают минуту', () => {
@@ -98,6 +112,8 @@ describe('сезоны и годы', () => {
     expect(parseTimeFromText('в 2019 году переехал', now)).toEqual(yearEvent(2019))
     expect(parseTimeFromText('в прошлом году переехал', now)).toEqual(yearEvent(2025))
     expect(parseTimeFromText('в позапрошлом году переехал', now)).toEqual(yearEvent(2024))
+    expect(parseTimeFromText('в следующем году отпуск', now)).toEqual(yearEvent(2027))
+    expect(parseTimeFromText('следующим летом поездка', now)).toEqual(seasonEvent(2027, 'summer'))
   })
 })
 

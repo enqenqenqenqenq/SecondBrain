@@ -2,10 +2,18 @@ import { useDeferredValue, useMemo, useState } from 'react'
 import CardFilterSheet from './CardFilterSheet'
 import { EMPTY_COPY, SCREEN_TITLES } from './copy'
 import { filterNotes } from './feedFilters'
+import type { FeedScope } from './feedFilters'
 import TopBar from './TopBar'
 import NoteList from './NoteList'
+import {
+  isTaskLike,
+  NOTE_KIND_LABELS,
+  overdueTasks,
+  postponeEvent,
+  upcomingNotes,
+} from './planning'
 import { foldedFor, parseQuery } from './search'
-import { describeEvent, isUnreviewed, yearEvent } from './storage'
+import { describeEvent, isUnreviewed, toggleNoteDone, updateNote, yearEvent } from './storage'
 import type { Card, EventTime } from './storage'
 import TimeSheet from './TimeSheet'
 import { useCardFeed, useCards, useNoteCards } from './useCards'
@@ -17,17 +25,26 @@ import './Feed.css'
 // к тому же виду
 const saved: {
   query: string
+  scope: FeedScope
   unreviewed: boolean
   period: EventTime | null
   personId: string | null
   placeId: string | null
 } = {
   query: '',
+  scope: 'all',
   unreviewed: false,
   period: null,
   personId: null,
   placeId: null,
 }
+
+const SCOPE_OPTIONS: { value: FeedScope; label: string }[] = [
+  { value: 'all', label: 'Все' },
+  { value: 'past', label: 'Прошлое' },
+  { value: 'future', label: 'Будущее' },
+  { value: 'tasks', label: 'Задачи' },
+]
 
 // Кнопка фильтра с крестиком сброса
 function Filter({
@@ -61,6 +78,7 @@ export default function Feed() {
   const { notes, failed } = useNotes()
   const now = useNow()
   const [query, setQuery] = useState(saved.query)
+  const [scope, setScope] = useState<FeedScope>(saved.scope)
   const [unreviewed, setUnreviewed] = useState(saved.unreviewed)
   const [period, setPeriod] = useState(saved.period)
   const [periodOpen, setPeriodOpen] = useState(false)
@@ -93,20 +111,27 @@ export default function Feed() {
     [personFeed, placeFeed],
   )
   const filters = useMemo(
-    () => ({ words, unreviewed, period, linked }),
-    [words, unreviewed, period, linked],
+    () => ({ words, unreviewed, period, linked, scope, now }),
+    [words, unreviewed, period, linked, scope, now],
   )
   const shown = useMemo(
     () =>
       notes && linkedReady
-        ? filterNotes(notes, filters, (n) => foldedFor(n.id, n.rev, n.text))
+        ? filterNotes(notes, filters, (n) => foldedFor(n.id, n.rev, `${n.title ?? ''} ${n.text}`))
         : null,
     [notes, filters, linkedReady],
   )
 
+  const overdue = useMemo(() => (notes ? overdueTasks(notes, now) : []), [notes, now])
+  const upcoming = useMemo(() => (notes ? upcomingNotes(notes, now, 7) : []), [notes, now])
+
   function changeQuery(value: string) {
     saved.query = value
     setQuery(value)
+  }
+  function changeScope(value: FeedScope) {
+    saved.scope = value
+    setScope(value)
   }
   function changeUnreviewed(value: boolean) {
     saved.unreviewed = value
@@ -132,6 +157,7 @@ export default function Feed() {
     unreviewed && !period && words.length === 0 && linked.length === 0 && unreviewedTotal === 0
   const activeCount = [
     query.trim() !== '',
+    scope !== 'all',
     unreviewed,
     period !== null,
     personId !== null,
@@ -140,15 +166,32 @@ export default function Feed() {
 
   function resetAllFilters() {
     changeQuery('')
+    changeScope('all')
     changeUnreviewed(false)
     changePeriod(null)
     changePerson(null)
     changePlace(null)
   }
 
+  const showPlanBanners =
+    notes &&
+    notes.length > 0 &&
+    !query.trim() &&
+    !unreviewed &&
+    period === null &&
+    personId === null &&
+    placeId === null
+
   return (
     <main className="feed">
-      <TopBar title={SCREEN_TITLES.feed} />
+      <TopBar
+        title={SCREEN_TITLES.feed}
+        right={
+          <a className="feed-compose-btn" href="#/compose" title="Открыть обычную запись">
+            + Запись
+          </a>
+        }
+      />
 
       {conflicts.length > 0 && (
         <a
@@ -183,6 +226,19 @@ export default function Feed() {
 
       {notes && (
         <>
+          <div className="segmented" role="group" aria-label="Раздел ленты">
+            {SCOPE_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                aria-pressed={scope === opt.value}
+                onClick={() => changeScope(opt.value)}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
           <div className="filters">
             <Filter
               label={period ? describeEvent(period, now) : 'Период'}
@@ -225,6 +281,87 @@ export default function Feed() {
             )}
           </div>
         </>
+      )}
+
+      {showPlanBanners && overdue.length > 0 && (
+        <section className="plan-card overdue" aria-label="Просроченные задачи">
+          <div className="plan-card-head">
+            <h2>Просрочено · {overdue.length}</h2>
+          </div>
+          <ul className="plan-list">
+            {overdue.slice(0, 5).map((item) => (
+              <li key={item.id} className="plan-row">
+                <button
+                  type="button"
+                  className="task-check"
+                  aria-label="Отметить выполненной"
+                  onClick={() => void toggleNoteDone(item.id)}
+                />
+                <a className="plan-main" href={`#/note/${encodeURIComponent(item.id)}`}>
+                  <span className="plan-title">{item.title || item.text}</span>
+                  <span className="plan-meta">{describeEvent(item.event, now)}</span>
+                </a>
+                <div className="plan-postpone">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void updateNote(item.id, { event: postponeEvent(item.event, 'today', now) })
+                    }
+                  >
+                    Сегодня
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void updateNote(item.id, {
+                        event: postponeEvent(item.event, 'tomorrow', now),
+                      })
+                    }
+                  >
+                    Завтра
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void updateNote(item.id, {
+                        event: postponeEvent(item.event, 'nextWeek', now),
+                      })
+                    }
+                  >
+                    +7д
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {showPlanBanners && upcoming.length > 0 && (
+        <details className="plan-card upcoming" open={scope === 'future' || scope === 'tasks'}>
+          <summary className="plan-card-summary">Предстоящие на 7 дней · {upcoming.length}</summary>
+          <ul className="plan-list">
+            {upcoming.slice(0, 7).map((item) => (
+              <li key={item.id} className="plan-row">
+                {isTaskLike(item) && (
+                  <button
+                    type="button"
+                    className="task-check"
+                    aria-label="Отметить выполненной"
+                    onClick={() => void toggleNoteDone(item.id)}
+                  />
+                )}
+                <a className="plan-main" href={`#/note/${encodeURIComponent(item.id)}`}>
+                  <span className="plan-title">{item.title || item.text}</span>
+                  <span className="plan-meta">
+                    {item.kind && item.kind !== 'note' ? `${NOTE_KIND_LABELS[item.kind]} · ` : ''}
+                    {describeEvent(item.event, now)}
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
 
       {shown && <NoteList notes={shown} now={now} words={words} noteCards={noteCards} grouped />}

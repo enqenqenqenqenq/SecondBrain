@@ -9,6 +9,8 @@ import {
   monthEvent,
   rangeEvent,
   seasonEvent,
+  spanEvent,
+  daySpanEvent,
   yearEvent,
 } from './fuzzyTime'
 import { createNote, getNote, updateNote } from './index'
@@ -77,6 +79,17 @@ describe('шесть точностей', () => {
 
   it('диапазон из одного года допустим', () => {
     expect(rangeEvent(2021, 2021).from).toBe('2021-01-01T00:00')
+  })
+
+  it('промежуток часов и многодневный интервал валидны', () => {
+    const s = spanEvent(2026, 12, 10, 9, 0, 2026, 12, 10, 11, 30)
+    expect(s).toEqual({ precision: 'span', from: '2026-12-10T09:00', to: '2026-12-10T11:30' })
+    expect(isValidEvent(s)).toBe(true)
+
+    const d = daySpanEvent(2026, 12, 10, 2026, 12, 14)
+    expect(d).toEqual({ precision: 'span', from: '2026-12-10T00:00', to: '2026-12-14T23:59' })
+    expect(isValidEvent(d)).toBe(true)
+    expect(() => daySpanEvent(2026, 12, 14, 2026, 12, 10)).toThrow(RangeError)
   })
 })
 

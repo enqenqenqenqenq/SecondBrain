@@ -117,3 +117,100 @@
   color: var(--text);
   background: var(--surface);
 }
+
+.row.is-future {
+  padding-left: 10px;
+  border-left: 3px solid var(--accent);
+}
+
+.row.is-overdue {
+  padding-left: 10px;
+  border-left: 3px solid var(--danger);
+}
+
+.row.is-done .row-title,
+.row.is-done .row-text {
+  color: var(--text);
+  text-decoration: line-through;
+  opacity: 0.72;
+}
+
+.row-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.row-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.row-title {
+  margin-bottom: 2px;
+  overflow-wrap: anywhere;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.row.is-done .row-title {
+  font-weight: 600;
+}
+
+.task-check {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-top: 1px;
+  padding: 0;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent-contrast);
+  cursor: pointer;
+  background: var(--bg);
+  border: 2px solid var(--accent);
+  border-radius: 7px;
+}
+
+.task-check.done {
+  background: var(--accent);
+}
+
+.kind-pill,
+.future-pill,
+.overdue-pill,
+.check-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 999px;
+}
+
+.kind-pill {
+  color: var(--accent);
+  background: var(--mark);
+}
+
+.future-pill {
+  color: var(--accent);
+  background: var(--surface);
+  border: 1px solid var(--accent);
+}
+
+.overdue-pill {
+  color: var(--danger);
+  background: var(--surface);
+  border: 1px solid var(--danger);
+}
+
+.check-pill {
+  color: var(--text-h);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}

@@ -4,6 +4,7 @@ import { buildCompletion, pruneMentions } from './mentions'
 import type { Picked } from './mentions'
 import MentionTextarea from './MentionTextarea'
 import { takeQuickEntryPrefill } from './quickEntryPrefill'
+import { setComposePrefill } from './composePrefill'
 import { ROLE_LABELS_LOWER, SCREEN_TITLES } from './copy'
 import TopBar from './TopBar'
 import { completeNote, createNote, deleteNote, describeEvent, eventAt } from './storage'
@@ -154,9 +155,35 @@ export default function QuickEntry() {
     inputRef.current?.focus()
   }
 
+  function expandToFull() {
+    setComposePrefill({
+      text,
+      picked: activeMentions,
+      event: activeEvent,
+    })
+    writeDraft('')
+    setText('')
+    setPicked([])
+    setManualEvent(null)
+    setDismissedKey(null)
+    window.location.hash = '#/compose'
+  }
+
   return (
     <main className="quick">
-      <TopBar title={SCREEN_TITLES.quickEntry} />
+      <TopBar
+        title={SCREEN_TITLES.quickEntry}
+        right={
+          <button
+            type="button"
+            className="quick-expand-btn"
+            onClick={expandToFull}
+            title="Открыть обычную запись с заголовком, типом, чек-листом и промежутком"
+          >
+            Обычная →
+          </button>
+        }
+      />
 
       <label className="sr-only" htmlFor="quick-text">
         Текст заметки
@@ -169,6 +196,7 @@ export default function QuickEntry() {
         onChange={setText}
         onPick={(p) => setPicked((list) => [...list, p])}
         onKeyDown={onKeyDown}
+        autoGrow
         placeholder="Запишите мысль… (@ для человека или места, дату можно текстом)"
         autoFocus
       />

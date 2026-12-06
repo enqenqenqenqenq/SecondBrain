@@ -94,5 +94,19 @@ export function describeEvent(event: EventTime, now: Date = new Date()): string 
       return `${from.y} год`
     case 'range':
       return from.y === to.y ? `${from.y} год` : `с ${from.y} по ${to.y} год`
+    case 'span': {
+      const sameDay = from.y === to.y && from.m === to.m && from.d === to.d
+      const wholeDays = from.time === '00:00' && to.time === '23:59'
+      if (wholeDays) {
+        if (sameDay) return spokenDay(from, now)
+        if (from.y === to.y && from.m === to.m) {
+          const year = from.y === now.getFullYear() ? '' : ` ${from.y}`
+          return `${from.d}–${to.d} ${MONTHS_OF[from.m - 1]}${year}`
+        }
+        return `${spokenDay(from, now)} – ${spokenDay(to, now)}`
+      }
+      if (sameDay) return `${spokenDay(from, now)}, ${from.time}–${to.time}`
+      return `${spokenDay(from, now)}, ${from.time} – ${spokenDay(to, now)}, ${to.time}`
+    }
   }
 }

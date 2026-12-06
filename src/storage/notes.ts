@@ -3,7 +3,7 @@ import { bumpClock } from './clock'
 import { db, getDeviceId } from './db'
 import { isValidEvent } from './fuzzyTime'
 import { eventAt } from './time'
-import type { ListOptions, Note, NotePatch } from './types'
+import type { ChecklistItem, ListOptions, Note, NoteKind, NotePatch } from './types'
 
 function cleanText(text: string): string {
   const value = text.trim()
@@ -11,17 +11,38 @@ function cleanText(text: string): string {
   return value
 }
 
-export async function createNote(text: string, event?: Note['event']): Promise<Note> {
+export interface CreateNoteOptions {
+  title?: string
+  kind?: NoteKind
+  doneAt?: number | null
+  checklist?: ChecklistItem[]
+  markReviewed?: boolean
+}
+
+export async function createNote(
+  text: string,
+  event?: Note['event'],
+  options?: CreateNoteOptions,
+): Promise<Note> {
   const value = cleanText(text)
   if (event && !isValidEvent(event)) throw new Error('Некорректное время события')
   const now = Date.now()
   const deviceId = await getDeviceId()
+  const title = options?.title?.trim()
+  const kind = options?.kind && options.kind !== 'note' ? options.kind : undefined
+  const checklist = options?.checklist?.filter((item) => item.text.trim() !== '')
   const note: Note = {
     id: crypto.randomUUID(),
     text: value,
+    ...(title ? { title } : {}),
+    ...(kind ? { kind } : {}),
+    ...(options?.doneAt !== undefined && options.doneAt !== null ? { doneAt: options.doneAt } : {}),
+    ...(checklist && checklist.length > 0
+      ? { checklist: checklist.map((i) => ({ ...i, text: i.text.trim() })) }
+      : {}),
     event: event ?? eventAt(new Date(now)),
     timeIsAuto: event === undefined,
-    reviewedAt: null,
+    reviewedAt: options?.markReviewed ? now : null,
     tagIds: [],
     createdAt: now,
     updatedAt: now,
@@ -88,13 +109,46 @@ export async function updateNote(id: string, patch: NotePatch): Promise<Note | u
   if (!existing) return undefined
   // Пустое изменение не считается правкой: лишний номер правки только засорил бы синхронизацию
   if (Object.values(patch).every((value) => value === undefined)) return existing
+  const trimmedTitle = patch.title === undefined ? undefined : patch.title.trim()
   return touch(id, () => ({
     ...(text !== undefined && { text }),
+    ...(trimmedTitle !== undefined && { title: trimmedTitle || undefined }),
+    ...(patch.kind !== undefined && { kind: patch.kind === 'note' ? undefined : patch.kind }),
+    ...(patch.doneAt !== undefined && { doneAt: patch.doneAt }),
+    ...(patch.checklist !== undefined && {
+      checklist: patch.checklist
+        .filter((item) => item.text.trim() !== '')
+        .map((item) => ({ ...item, text: item.text.trim() })),
+    }),
     ...(patch.event !== undefined && { event: patch.event, timeIsAuto: false }),
     ...(patch.tagIds !== undefined && { tagIds: patch.tagIds }),
     ...(patch.reviewedAt !== undefined && { reviewedAt: patch.reviewedAt }),
     ...(patch.conflictOf !== undefined && { conflictOf: patch.conflictOf }),
   }))
+}
+
+// Переключить статус выполнения задачи или договорённости в один тап
+export async function toggleNoteDone(id: string): Promise<Note | undefined> {
+  const note = await touch(id, (n) => {
+    if (n.deletedAt !== null) return null
+    return { doneAt: typeof n.doneAt === 'number' ? null : Date.now() }
+  })
+  return note && note.deletedAt === null ? note : undefined
+}
+
+// Переключить отдельный пункт чек-листа внутри записи
+export async function toggleChecklistItem(id: string, itemId: string): Promise<Note | undefined> {
+  const note = await touch(id, (n) => {
+    if (n.deletedAt !== null || !n.checklist || n.checklist.length === 0) return null
+    let changed = false
+    const next = n.checklist.map((item) => {
+      if (item.id !== itemId) return item
+      changed = true
+      return { ...item, done: !item.done }
+    })
+    return changed ? { checklist: next } : null
+  })
+  return note && note.deletedAt === null ? note : undefined
 }
 
 // Отметка «дополнено»: запись уходит из неразобранных и остаётся в ленте. Повторная отметка ничего не меняет.

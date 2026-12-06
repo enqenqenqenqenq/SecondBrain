@@ -1,4 +1,13 @@
-import { dayEvent, minuteEvent, monthEvent, rangeEvent, seasonEvent, yearEvent } from './storage'
+import {
+  dayEvent,
+  daySpanEvent,
+  minuteEvent,
+  monthEvent,
+  rangeEvent,
+  seasonEvent,
+  spanEvent,
+  yearEvent,
+} from './storage'
 import type { EventTime, Precision, Season } from './storage'
 
 // Всё, что человек вводит в окне «Время и точность». Поля общие для разных точностей,
@@ -7,6 +16,9 @@ export interface TimeDraft {
   precision: Precision
   date: string // 2026-11-17
   time: string // 14:05
+  toDate: string // 2026-11-18
+  toTime: string // 18:00
+  spanTimed: boolean
   month: number
   year: number
   season: Season
@@ -17,6 +29,7 @@ export interface TimeDraft {
 export const PRECISIONS: { value: Precision; label: string }[] = [
   { value: 'minute', label: 'Минута' },
   { value: 'day', label: 'День' },
+  { value: 'span', label: 'Промежуток' },
   { value: 'month', label: 'Месяц' },
   { value: 'season', label: 'Сезон' },
   { value: 'year', label: 'Год' },
@@ -61,16 +74,21 @@ function seasonOfMonth(month: number): Season {
 
 export function draftFromEvent(event: EventTime): TimeDraft {
   const [date, time = '00:00'] = event.from.split('T')
+  const [toDate, toTimeRaw = '23:59'] = event.to.split('T')
   const [fromYear, month] = date.split('-').map(Number)
   const toYear = Number(event.to.slice(0, 4))
   const isSeason = event.precision === 'season'
   const season = isSeason ? (SEASON_BY_START_MONTH[month] ?? 'summer') : seasonOfMonth(month)
   // Зима года N начинается в декабре N-1, поэтому подписью берём год конца периода
   const year = isSeason && season === 'winter' ? fromYear + 1 : fromYear
+  const spanTimed = event.precision === 'span' && !(time === '00:00' && toTimeRaw === '23:59')
   return {
     precision: event.precision,
     date,
     time,
+    toDate,
+    toTime: toTimeRaw,
+    spanTimed,
     month,
     year,
     season,
@@ -92,6 +110,14 @@ export function eventFromDraft(draft: TimeDraft): EventTime | null {
         const [y, m, d] = draft.date.split('-').map(Number)
         return dayEvent(y, m, d)
       }
+      case 'span': {
+        const [y1, m1, d1] = draft.date.split('-').map(Number)
+        const [y2, m2, d2] = draft.toDate.split('-').map(Number)
+        if (!draft.spanTimed) return daySpanEvent(y1, m1, d1, y2, m2, d2)
+        const [hh1, mm1] = draft.time.split(':').map(Number)
+        const [hh2, mm2] = draft.toTime.split(':').map(Number)
+        return spanEvent(y1, m1, d1, hh1, mm1, y2, m2, d2, hh2, mm2)
+      }
       case 'month':
         return monthEvent(draft.year, draft.month)
       case 'season':
@@ -110,7 +136,16 @@ export function eventFromDraft(draft: TimeDraft): EventTime | null {
 export function changePrecision(draft: TimeDraft, precision: Precision): TimeDraft {
   const year = Number(draft.date.slice(0, 4)) || draft.year
   if (precision === 'minute' || precision === 'day') return { ...draft, precision }
-  if (draft.precision === 'minute' || draft.precision === 'day') {
+  if (precision === 'span') {
+    return {
+      ...draft,
+      precision,
+      toDate: draft.toDate >= draft.date ? draft.toDate : draft.date,
+      spanTimed: draft.precision === 'minute' ? true : draft.spanTimed,
+      toTime: draft.precision === 'minute' && !draft.spanTimed ? draft.time : draft.toTime,
+    }
+  }
+  if (draft.precision === 'minute' || draft.precision === 'day' || draft.precision === 'span') {
     return { ...draft, precision, year, month: Number(draft.date.slice(5, 7)) || draft.month }
   }
   return { ...draft, precision }
@@ -142,6 +177,25 @@ export function timePresets(now: Date, precisions?: Precision[]): TimePreset[] {
       label: 'Сегодня',
       event: dayEvent(now.getFullYear(), now.getMonth() + 1, now.getDate()),
     })
+    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+    presets.push({
+      label: 'Завтра',
+      event: dayEvent(tomorrow.getFullYear(), tomorrow.getMonth() + 1, tomorrow.getDate()),
+    })
+    const afterTomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 2)
+    presets.push({
+      label: 'Послезавтра',
+      event: dayEvent(
+        afterTomorrow.getFullYear(),
+        afterTomorrow.getMonth() + 1,
+        afterTomorrow.getDate(),
+      ),
+    })
+    const nextWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7)
+    presets.push({
+      label: 'Через неделю',
+      event: dayEvent(nextWeek.getFullYear(), nextWeek.getMonth() + 1, nextWeek.getDate()),
+    })
     const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
     presets.push({
       label: 'Вчера',
@@ -157,6 +211,11 @@ export function timePresets(now: Date, precisions?: Precision[]): TimePreset[] {
     presets.push({
       label: 'Этот месяц',
       event: monthEvent(now.getFullYear(), now.getMonth() + 1),
+    })
+    const nextMonthDate = new Date(now.getFullYear(), now.getMonth() + 1, 1)
+    presets.push({
+      label: 'Следующий месяц',
+      event: monthEvent(nextMonthDate.getFullYear(), nextMonthDate.getMonth() + 1),
     })
   }
   if (allowed('season')) {

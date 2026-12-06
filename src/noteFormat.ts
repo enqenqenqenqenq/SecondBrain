@@ -17,9 +17,11 @@ const GROUP_MONTHS = [
 ]
 const MS_PER_DAY = 86_400_000
 
-// Сплошная плашка для точного времени, пунктирная для приблизительного
+// Сплошная плашка для точного времени и интервала, пунктирная для приблизительного
 export const isApproximate = (note: Note) =>
-  note.event.precision !== 'minute' && note.event.precision !== 'day'
+  note.event.precision !== 'minute' &&
+  note.event.precision !== 'day' &&
+  note.event.precision !== 'span'
 
 // «14 марта 1990», а если год неизвестен, «14 марта»
 export const formatBirthday = (b: Birthday): string =>

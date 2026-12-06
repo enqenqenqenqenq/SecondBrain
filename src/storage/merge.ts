@@ -38,6 +38,11 @@ export function sameContent(a: Syncable, b: Syncable): boolean {
     if (copy.conflictOf === null) delete copy.conflictOf
     // Запись отметили дополненной на двух устройствах в разное время: отметка есть у обеих, это одно и то же
     if (typeof copy.reviewedAt === 'number') copy.reviewedAt = true
+    if (copy.doneAt === null) delete copy.doneAt
+    if (typeof copy.doneAt === 'number') copy.doneAt = true
+    if (copy.kind === 'note') delete copy.kind
+    if (copy.title === '') delete copy.title
+    if (Array.isArray(copy.checklist) && copy.checklist.length === 0) delete copy.checklist
     return JSON.stringify(sortKeys(copy))
   }
   return comparable(a) === comparable(b)
@@ -74,6 +79,10 @@ export async function conflictCopy(loser: Note): Promise<Note> {
   const content = JSON.stringify(
     sortKeys({
       text: loser.text,
+      title: loser.title,
+      kind: loser.kind,
+      doneAt: loser.doneAt,
+      checklist: loser.checklist,
       event: loser.event,
       timeIsAuto: loser.timeIsAuto,
       tagIds: loser.tagIds,
@@ -82,6 +91,10 @@ export async function conflictCopy(loser: Note): Promise<Note> {
   return {
     id: await idFromKey(`conflict:${loser.conflictOf ?? loser.id}:${content}`),
     text: loser.text,
+    ...(loser.title ? { title: loser.title } : {}),
+    ...(loser.kind ? { kind: loser.kind } : {}),
+    ...(loser.doneAt !== undefined ? { doneAt: loser.doneAt } : {}),
+    ...(loser.checklist && loser.checklist.length > 0 ? { checklist: loser.checklist } : {}),
     event: loser.event,
     timeIsAuto: loser.timeIsAuto,
     reviewedAt: null,

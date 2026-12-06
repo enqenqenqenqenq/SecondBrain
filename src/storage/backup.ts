@@ -4,7 +4,7 @@ import { isValidBirthday } from './cards'
 import { isValidEvent } from './fuzzyTime'
 import { idFromKey } from './ids'
 import { MONTHS_OF, describeEvent, eventAt } from './time'
-import type { Card, Fact, Link, Note } from './types'
+import type { Card, ChecklistItem, Fact, Link, Note, NoteKind } from './types'
 
 // Копия данных: обычный файл JSON, который открывается любым редактором, и текстовый вариант для чтения.
 // Файл не зашифрован, это сделано намеренно: копия нужна, чтобы данные нельзя было потерять вместе с приложением.
@@ -82,7 +82,16 @@ export function exportText(file: ExportFile): string {
   if (file.notes.length > 0) {
     out.push('', 'ЗАПИСИ')
     for (const note of file.notes) {
-      const lines = [describeEvent(note.event, FAR_FUTURE), note.text]
+      const status =
+        note.kind === 'task' || note.kind === 'agreement' ? (note.doneAt ? '[x] ' : '[ ] ') : ''
+      const header = note.title ? `${status}${note.title}` : ''
+      const body = header ? note.text : `${status}${note.text}`
+      const lines = [
+        describeEvent(note.event, FAR_FUTURE),
+        ...(header ? [header] : []),
+        body,
+        ...(note.checklist ?? []).map((c) => `  [${c.done ? 'x' : ' '}] ${c.text}`),
+      ]
       const names = (linksByNote.get(note.id) ?? [])
         .map((l) => {
           const card = cardsById.get(l.cardId)
@@ -164,6 +173,21 @@ function common(o: Raw, allowDeleted = false) {
   }
 }
 
+const VALID_KINDS = new Set<NoteKind>(['note', 'event', 'task', 'agreement'])
+
+function toChecklist(v: unknown): ChecklistItem[] | null {
+  if (!Array.isArray(v) || v.length > 500) return null
+  const out: ChecklistItem[] = []
+  for (const item of v) {
+    if (!isRecord(item) || !isId(item.id) || !isStr(item.text) || typeof item.done !== 'boolean') {
+      return null
+    }
+    if (item.text.trim() === '') return null
+    out.push({ id: item.id, text: item.text, done: item.done })
+  }
+  return out
+}
+
 function toNote(o: Raw, allowDeleted = false): Note | null {
   const base = common(o, allowDeleted)
   if (!base || !isStr(o.text) || o.text.trim() === '') return null
@@ -171,10 +195,23 @@ function toNote(o: Raw, allowDeleted = false): Note | null {
   if (o.reviewedAt !== null && !isNum(o.reviewedAt)) return null
   if (!isStrList(o.tagIds)) return null
   if (o.conflictOf !== undefined && o.conflictOf !== null && !isId(o.conflictOf)) return null
+  if (o.title !== undefined && (!isStr(o.title) || o.title.length > 400)) return null
+  if (o.kind !== undefined && !VALID_KINDS.has(o.kind as NoteKind)) return null
+  if (o.doneAt !== undefined && o.doneAt !== null && !isNum(o.doneAt)) return null
+  let checklist: ChecklistItem[] | undefined
+  if (o.checklist !== undefined) {
+    const parsed = toChecklist(o.checklist)
+    if (!parsed) return null
+    if (parsed.length > 0) checklist = parsed
+  }
   const e = o.event as Note['event']
   return {
     ...base,
     text: o.text,
+    ...(typeof o.title === 'string' && o.title.trim() !== '' && { title: o.title }),
+    ...(o.kind !== undefined && o.kind !== 'note' && { kind: o.kind as NoteKind }),
+    ...(o.doneAt !== undefined && { doneAt: o.doneAt as number | null }),
+    ...(checklist && { checklist }),
     event: { precision: e.precision, from: e.from, to: e.to },
     timeIsAuto: o.timeIsAuto,
     reviewedAt: o.reviewedAt as number | null,

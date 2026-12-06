@@ -5,6 +5,7 @@ import Complete from './Complete'
 import DossierList from './DossierList'
 import Dev from './Dev'
 import Feed from './Feed'
+import FullEntry from './FullEntry'
 import { isLockOn, sessionUnlocked } from './lock'
 import LockScreen from './LockScreen'
 import NoteCard from './NoteCard'
@@ -102,6 +103,7 @@ export default function App() {
       {route.name === 'note' && <NoteCard id={route.id} onDelete={(id) => void remove(id)} />}
       {route.name === 'complete' && <Complete id={route.id} />}
       {route.name === 'entry' && <QuickEntry />}
+      {route.name === 'compose' && <FullEntry />}
       {route.name === 'settings' && <Settings />}
       {route.name === 'dossier' && <DossierList />}
       {route.name === 'review' && <ReviewScreen />}

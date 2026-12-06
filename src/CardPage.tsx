@@ -6,10 +6,11 @@ import EditCardSheet from './EditCardSheet'
 import { formatBirthday } from './noteFormat'
 import MergeSheet from './MergeSheet'
 import NoteList from './NoteList'
+import { isNoteDone, isTaskLike, NOTE_KIND_LABELS } from './planning'
 import { withUnit } from './plural'
 import { prefillQuickEntry } from './quickEntryPrefill'
 import { foldedFor, matches, parseQuery } from './search'
-import { deleteCard, describeEvent, mergeCards, watchCard } from './storage'
+import { deleteCard, describeEvent, mergeCards, toggleNoteDone, watchCard } from './storage'
 import type { Card, LinkRole } from './storage'
 import { useCardFeed, useCards, useRelatedCards } from './useCards'
 import { useNow } from './useNow'
@@ -62,6 +63,14 @@ export default function CardPage({ id }: { id: string }) {
   )
   const activity = useMemo(() => (feed ? monthlyActivity(feed, now, 6) : []), [feed, now])
   const maxMonthCount = useMemo(() => Math.max(1, ...activity.map((b) => b.count)), [activity])
+  const openCommitments = useMemo(
+    () =>
+      (feed ?? [])
+        .map((e) => e.note)
+        .filter((n) => isTaskLike(n) && !isNoteDone(n))
+        .sort((a, b) => a.event.from.localeCompare(b.event.from)),
+    [feed],
+  )
 
   if (card === null) return null
 
@@ -232,6 +241,35 @@ export default function CardPage({ id }: { id: string }) {
                 >
                   <span className="related-name">{item.card.name}</span>
                   <span className="related-count">{item.count}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {openCommitments.length > 0 && (
+        <section className="plan-card upcoming" aria-labelledby="card-open-tasks">
+          <div className="plan-card-head">
+            <h2 id="card-open-tasks">
+              Открытые договорённости и задачи · {openCommitments.length}
+            </h2>
+          </div>
+          <ul className="plan-list">
+            {openCommitments.map((item) => (
+              <li key={item.id} className="plan-row">
+                <button
+                  type="button"
+                  className="task-check"
+                  aria-label="Отметить выполненной"
+                  onClick={() => void toggleNoteDone(item.id)}
+                />
+                <a className="plan-main" href={`#/note/${encodeURIComponent(item.id)}`}>
+                  <span className="plan-title">{item.title || item.text}</span>
+                  <span className="plan-meta">
+                    {item.kind ? `${NOTE_KIND_LABELS[item.kind]} · ` : ''}
+                    {describeEvent(item.event, now)}
+                  </span>
                 </a>
               </li>
             ))}
