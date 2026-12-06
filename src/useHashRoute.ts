@@ -9,6 +9,7 @@ export type Route =
   | { name: 'complete'; id: string }
   | { name: 'settings' }
   | { name: 'dossier' }
+  | { name: 'graph' }
   | { name: 'review' }
   | { name: 'card'; id: string }
   | { name: 'dev' }
@@ -22,6 +23,7 @@ const read = (): Route => {
   if (calDay) return { name: 'calendar', date: calDay[1] }
   if (hash === '#/settings') return { name: 'settings' }
   if (hash === '#/dossier') return { name: 'dossier' }
+  if (hash === '#/graph') return { name: 'graph' }
   if (hash === '#/review') return { name: 'review' }
   const card = /^#\/card\/(.+)$/.exec(hash)
   if (card) return { name: 'card', id: decodeURIComponent(card[1]) }

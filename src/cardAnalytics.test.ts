@@ -78,6 +78,20 @@ describe('buildCardSummary', () => {
     expect(summary.mentionedCount).toBe(1)
     expect(summary.daysSinceLast).toBe(35)
     expect(summary.lastPlace?.card.id).toBe('p2')
+    expect(summary.recentTopics.map((t) => t.id)).toEqual(['n1', 'n2', 'n3'])
+  })
+
+  it('в последних темах отдаёт не больше 3 записей и предпочитает заголовок', () => {
+    const feed: CardFeedEntry[] = [
+      { note: { ...mkNote('a1', dayEvent(2026, 12, 5)), title: 'Созвон по API' }, role: 'with' },
+      { note: mkNote('a2', dayEvent(2026, 12, 4)), role: 'with' },
+      { note: mkNote('a3', dayEvent(2026, 12, 3)), role: 'with' },
+      { note: mkNote('a4', dayEvent(2026, 12, 2)), role: 'with' },
+    ]
+    const summary = buildCardSummary(feed, [], now)
+    expect(summary.recentTopics).toHaveLength(3)
+    expect(summary.recentTopics[0].headline).toBe('Созвон по API')
+    expect(summary.recentTopics.map((t) => t.id)).toEqual(['a1', 'a2', 'a3'])
   })
 
   it('корректно работает на пустой ленте', () => {
@@ -89,6 +103,7 @@ describe('buildCardSummary', () => {
       lastEvent: null,
       daysSinceLast: null,
       lastPlace: null,
+      recentTopics: [],
     })
   })
 })

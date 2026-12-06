@@ -51,6 +51,13 @@ describe('что считается совпадением', () => {
     expect(hit('Позвонить', 'написать')).toBe(false)
   })
 
+  it('понимает неверную раскладку клавиатуры EN/RU', () => {
+    expect(hit('Привет мир', 'ghbdtn')).toBe(true)
+    expect(hit('Утренний кофе', 'rjat')).toBe(true)
+    expect(hit('college project', 'сщддупу')).toBe(true)
+    expect(findRanges('Утренний кофе', parseQuery('rjat'))).toEqual([{ start: 9, end: 13 }])
+  })
+
   it('символы разметки в запросе ищутся как обычный текст', () => {
     expect(hit('цена (в рублях) [100]', '(в')).toBe(true)
     expect(hit('цена (в рублях) [100]', '[100]')).toBe(true)

@@ -1,3 +1,4 @@
+import { createCard } from './cards'
 import { db, getDeviceId } from './db'
 import {
   dayEvent,
@@ -8,6 +9,8 @@ import {
   yearEvent,
   type Season,
 } from './fuzzyTime'
+import { linkNote } from './links'
+import { createNote } from './notes'
 import type { EventTime, Note, Precision } from './types'
 
 // Тестовые записи помечаются, чтобы их можно было убрать, не задев настоящие
@@ -149,9 +152,6 @@ export function removeSeededNotes(): Promise<number> {
 
 // Наполняет пустую базу понятными примерами для первого знакомства и демонстрации
 export async function seedDemoExamples(): Promise<{ notes: number; cards: number }> {
-  const { createNote } = await import('./notes')
-  const { createCard } = await import('./cards')
-  const { linkNote } = await import('./links')
   const now = new Date()
 
   const anna = await createCard({

@@ -13,7 +13,9 @@ import type { ChecklistItem, EventTime, LinkRole, NoteKind, RepeatRule } from '.
 import { parseTimeFromText } from './timeFromText'
 import TimeSheet from './TimeSheet'
 import TopBar from './TopBar'
+import { collectAllTags, extractTags } from './tags'
 import { useCards } from './useCards'
+import { useNotes } from './useNotes'
 import { useNow } from './useNow'
 import './FullEntry.css'
 
@@ -40,6 +42,9 @@ export default function FullEntry() {
   const [error, setError] = useState(false)
 
   const cards = useCards()
+  const { notes: allNotes } = useNotes()
+  const allTags = useMemo(() => collectAllTags(allNotes ?? []).map((t) => t.tag), [allNotes])
+  const detectedTags = useMemo(() => extractTags(text), [text])
   const now = useNow()
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
@@ -168,13 +173,44 @@ export default function FullEntry() {
           id="full-text"
           inputRef={inputRef}
           cards={cards ?? []}
+          tags={allTags}
           value={text}
           onChange={setText}
           onPick={(p) => setPicked((list) => [...list, p])}
           autoGrow
-          placeholder="Опишите детали… Можно упомянуть человека через @ или указать дату словами"
+          placeholder="Опишите детали… Можно упомянуть человека через @, добавить #тег или указать дату словами"
         />
       </div>
+
+      {(detectedTags.length > 0 || allTags.length > 0) && (
+        <section className="full-section" aria-label="Теги">
+          <span className="field-title">Теги</span>
+          <div className="full-tags-row">
+            {detectedTags.map((tag) => (
+              <span key={tag} className="full-tag-chip active">
+                #{tag}
+              </span>
+            ))}
+            {allTags
+              .filter((t) => !detectedTags.includes(t))
+              .slice(0, 6)
+              .map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  className="full-tag-chip"
+                  onClick={() =>
+                    setText(
+                      (prev) => `${prev}${prev === '' || /\s$/.test(prev) ? '' : ' '}#${tag} `,
+                    )
+                  }
+                >
+                  +#{tag}
+                </button>
+              ))}
+          </div>
+        </section>
+      )}
 
       <section className="full-section" aria-label="Дата, время или промежуток">
         <span className="field-title">Когда</span>

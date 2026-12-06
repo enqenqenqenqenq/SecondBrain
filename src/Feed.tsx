@@ -1,7 +1,7 @@
-import { useDeferredValue, useMemo, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import CardFilterSheet from './CardFilterSheet'
 import { EMPTY_COPY, SCREEN_TITLES } from './copy'
-import { filterNotes } from './feedFilters'
+import { feedSaved as saved, filterNotes } from './feedFilters'
 import type { FeedScope } from './feedFilters'
 import TopBar from './TopBar'
 import NoteList from './NoteList'
@@ -15,29 +15,12 @@ import {
 import { foldedFor, parseQuery } from './search'
 import { describeEvent, isUnreviewed, toggleNoteDone, updateNote, yearEvent } from './storage'
 import type { Card, EventTime } from './storage'
+import { collectAllTags } from './tags'
 import TimeSheet from './TimeSheet'
 import { useCardFeed, useCards, useNoteCards } from './useCards'
 import { useNotes } from './useNotes'
 import { useNow } from './useNow'
 import './Feed.css'
-
-// Поиск и фильтры помнятся, пока приложение открыто: после карточки записи лента возвращается
-// к тому же виду
-const saved: {
-  query: string
-  scope: FeedScope
-  unreviewed: boolean
-  period: EventTime | null
-  personId: string | null
-  placeId: string | null
-} = {
-  query: '',
-  scope: 'all',
-  unreviewed: false,
-  period: null,
-  personId: null,
-  placeId: null,
-}
 
 const SCOPE_OPTIONS: { value: FeedScope; label: string }[] = [
   { value: 'all', label: 'Все' },
@@ -84,6 +67,7 @@ export default function Feed() {
   const [periodOpen, setPeriodOpen] = useState(false)
   const [chosenPerson, setPersonId] = useState(saved.personId)
   const [chosenPlace, setPlaceId] = useState(saved.placeId)
+  const [tag, setTag] = useState(saved.tag)
   const [chooser, setChooser] = useState<'person' | 'place' | null>(null)
   const cards = useCards()
   const noteCards = useNoteCards()
@@ -111,9 +95,10 @@ export default function Feed() {
     [personFeed, placeFeed],
   )
   const filters = useMemo(
-    () => ({ words, unreviewed, period, linked, scope, now }),
-    [words, unreviewed, period, linked, scope, now],
+    () => ({ words, unreviewed, period, linked, tag, scope, now }),
+    [words, unreviewed, period, linked, tag, scope, now],
   )
+  const allTags = useMemo(() => collectAllTags(notes ?? []), [notes])
   const shown = useMemo(
     () =>
       notes && linkedReady
@@ -124,37 +109,73 @@ export default function Feed() {
 
   const overdue = useMemo(() => (notes ? overdueTasks(notes, now) : []), [notes, now])
   const upcoming = useMemo(() => (notes ? upcomingNotes(notes, now, 7) : []), [notes, now])
+  const restoredRef = useRef(false)
+
+  useEffect(() => {
+    if (shown === null || restoredRef.current) return
+    restoredRef.current = true
+    if (saved.scrollY > 0) {
+      const targetY = saved.scrollY
+      requestAnimationFrame(() =>
+        window.scrollTo({ top: targetY, behavior: 'instant' as ScrollBehavior }),
+      )
+    }
+  }, [shown])
+
+  useEffect(() => {
+    const onScroll = () => {
+      if (restoredRef.current) saved.scrollY = window.scrollY
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
 
   function changeQuery(value: string) {
+    saved.scrollY = 0
     saved.query = value
     setQuery(value)
   }
   function changeScope(value: FeedScope) {
+    saved.scrollY = 0
     saved.scope = value
     setScope(value)
   }
   function changeUnreviewed(value: boolean) {
+    saved.scrollY = 0
     saved.unreviewed = value
     setUnreviewed(value)
   }
   function changePeriod(value: EventTime | null) {
+    saved.scrollY = 0
     saved.period = value
     setPeriod(value)
   }
   function changePerson(value: string | null) {
+    saved.scrollY = 0
     saved.personId = value
     setPersonId(value)
   }
   function changePlace(value: string | null) {
+    saved.scrollY = 0
     saved.placeId = value
     setPlaceId(value)
+  }
+  function changeTag(value: string | null) {
+    saved.scrollY = 0
+    saved.tag = value
+    setTag(value)
   }
   const nameOf = (id: string | null, fallback: string) =>
     (id && cards?.find((c) => c.id === id)?.name) || fallback
 
   const nothingFound = notes && notes.length > 0 && shown?.length === 0
   const onlyUnreviewed =
-    unreviewed && !period && words.length === 0 && linked.length === 0 && unreviewedTotal === 0
+    unreviewed &&
+    !period &&
+    !tag &&
+    words.length === 0 &&
+    linked.length === 0 &&
+    unreviewedTotal === 0
   const activeCount = [
     query.trim() !== '',
     scope !== 'all',
@@ -162,6 +183,7 @@ export default function Feed() {
     period !== null,
     personId !== null,
     placeId !== null,
+    tag !== null,
   ].filter(Boolean).length
 
   function resetAllFilters() {
@@ -171,6 +193,7 @@ export default function Feed() {
     changePeriod(null)
     changePerson(null)
     changePlace(null)
+    changeTag(null)
   }
 
   const showPlanBanners =
@@ -180,7 +203,8 @@ export default function Feed() {
     !unreviewed &&
     period === null &&
     personId === null &&
-    placeId === null
+    placeId === null &&
+    tag === null
 
   return (
     <main className="feed">
@@ -270,6 +294,21 @@ export default function Feed() {
               Неразобранные <span className="badge">{unreviewedTotal}</span>
             </button>
           </div>
+          {allTags.length > 0 && (
+            <div className="tag-bar" role="group" aria-label="Фильтр по тегам">
+              {allTags.slice(0, 12).map((entry) => (
+                <button
+                  key={entry.tag}
+                  type="button"
+                  className="tag-filter"
+                  aria-pressed={tag === entry.tag}
+                  onClick={() => changeTag(tag === entry.tag ? null : entry.tag)}
+                >
+                  #{entry.tag} <span className="tag-count">{entry.count}</span>
+                </button>
+              ))}
+            </div>
+          )}
           <div className="count-row">
             <p className="count" role="status">
               Записей: {shown?.length ?? 0}

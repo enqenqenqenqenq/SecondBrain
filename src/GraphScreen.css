@@ -1,0 +1,154 @@
+.graph-screen {
+  box-sizing: border-box;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom));
+}
+
+.graph-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.graph-filter {
+  margin-bottom: 0;
+  min-width: 210px;
+  flex: 1;
+}
+
+.graph-zoom {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.graph-zoom button {
+  min-width: 34px;
+  height: 34px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-h);
+  cursor: pointer;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.graph-canvas-wrap {
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  touch-action: none;
+}
+
+.graph-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 300px;
+  max-height: 58vh;
+  cursor: grab;
+  user-select: none;
+}
+
+.graph-svg:active {
+  cursor: grabbing;
+}
+
+.graph-edge {
+  stroke: var(--border);
+  transition:
+    stroke 120ms ease,
+    opacity 120ms ease;
+}
+
+.graph-edge.active {
+  stroke: var(--accent);
+}
+
+.graph-edge.dim {
+  opacity: 0.25;
+}
+
+.graph-node {
+  cursor: pointer;
+  transition: opacity 120ms ease;
+}
+
+.graph-node circle,
+.graph-node rect {
+  stroke: var(--accent);
+  stroke-width: 1.8;
+}
+
+.graph-node.selected circle,
+.graph-node.selected rect {
+  stroke-width: 3;
+}
+
+.graph-node.dim {
+  opacity: 0.35;
+}
+
+.graph-label {
+  font-size: 12px;
+  font-weight: 600;
+  fill: var(--text-h);
+  pointer-events: none;
+}
+
+.graph-detail {
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.graph-detail-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.graph-detail-kind {
+  font-size: 12px;
+  color: var(--text);
+}
+
+.graph-detail-name {
+  margin: 2px 0 0;
+  font-size: 18px;
+  color: var(--text-h);
+}
+
+.graph-open-card {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent-contrast);
+  text-decoration: none;
+  background: var(--accent);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.graph-empty {
+  margin: 16px 0;
+  padding: 16px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}

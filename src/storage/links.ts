@@ -336,3 +336,16 @@ export function watchAllNoteCards(
   })
   return () => subscription.unsubscribe()
 }
+
+export function watchAllNoteLinks(
+  onChange: (links: Link[]) => void,
+  onError?: (error: unknown) => void,
+): () => void {
+  const subscription = liveQuery(() =>
+    db.links.filter((l) => l.deletedAt === null && l.ownerType === 'note').toArray(),
+  ).subscribe({
+    next: onChange,
+    error: onError,
+  })
+  return () => subscription.unsubscribe()
+}

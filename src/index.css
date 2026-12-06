@@ -130,3 +130,27 @@ summary:focus-visible {
   background: var(--bg);
   box-shadow: 0 0 0 1px var(--border);
 }
+
+.screen-loading {
+  min-height: 40vh;
+}
+
+/* Режим приватности: размывает личные тексты и имена на экране */
+:root[data-privacy='on'] .row-title,
+:root[data-privacy='on'] .row-text,
+:root[data-privacy='on'] .row-card-chip,
+:root[data-privacy='on'] .note-heading,
+:root[data-privacy='on'] .card-text,
+:root[data-privacy='on'] .dossier-name,
+:root[data-privacy='on'] .aliases,
+:root[data-privacy='on'] .description,
+:root[data-privacy='on'] .details dd,
+:root[data-privacy='on'] .plan-title,
+:root[data-privacy='on'] .cal-item-title,
+:root[data-privacy='on'] .reminder-banner-text,
+:root[data-privacy='on'] .recent-topic-text,
+:root[data-privacy='on'] .graph-label,
+:root[data-privacy='on'] .overview-link {
+  filter: blur(7px);
+  user-select: none;
+}

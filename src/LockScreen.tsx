@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { markUnlocked, verifyPin } from './lock'
+import { getPinLockout, markUnlocked, recordPinFailure, resetPinFailures, verifyPin } from './lock'
 import './LockScreen.css'
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Очистить', '0', '⌫'] as const
@@ -11,31 +11,49 @@ export default function LockScreen({ onUnlock }: { onUnlock: () => void }) {
   const [pin, setPin] = useState('')
   const [error, setError] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [cooldown, setCooldown] = useState(() => getPinLockout().remainingSec)
+
+  useEffect(() => {
+    if (cooldown <= 0) return
+    const timer = window.setInterval(() => {
+      const { remainingSec } = getPinLockout()
+      setCooldown(remainingSec)
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [cooldown])
 
   const submit = useCallback(async () => {
-    if (busy || pin.length < 4) return
+    if (busy || cooldown > 0 || pin.length < 4) return
     setBusy(true)
     setError(false)
     const ok = await verifyPin(pin)
     setBusy(false)
     if (!ok) {
+      const lockout = recordPinFailure()
+      setCooldown(lockout.remainingSec)
       setError(true)
       setPin('')
       return
     }
+    resetPinFailures()
     markUnlocked()
     onUnlock()
-  }, [busy, onUnlock, pin])
+  }, [busy, cooldown, onUnlock, pin])
 
-  const pushDigit = useCallback((digit: string) => {
-    setError(false)
-    setPin((prev) => (prev.length >= MAX_PIN ? prev : prev + digit))
-  }, [])
+  const pushDigit = useCallback(
+    (digit: string) => {
+      if (cooldown > 0) return
+      setError(false)
+      setPin((prev) => (prev.length >= MAX_PIN ? prev : prev + digit))
+    },
+    [cooldown],
+  )
 
   const backspace = useCallback(() => {
+    if (cooldown > 0) return
     setError(false)
     setPin((prev) => prev.slice(0, -1))
-  }, [])
+  }, [cooldown])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -68,10 +86,16 @@ export default function LockScreen({ onUnlock }: { onUnlock: () => void }) {
         ))}
       </div>
 
-      {error && (
+      {cooldown > 0 ? (
         <p className="lock-error" role="alert">
-          Код не подошёл
+          Слишком много попыток. Повторите через {cooldown} сек.
         </p>
+      ) : (
+        error && (
+          <p className="lock-error" role="alert">
+            Код не подошёл
+          </p>
+        )
       )}
 
       <div className="pin-pad" role="group" aria-label="Цифровая клавиатура">
@@ -82,7 +106,7 @@ export default function LockScreen({ onUnlock }: { onUnlock: () => void }) {
                 key={key}
                 type="button"
                 className="pin-key aux"
-                disabled={busy || pin.length === 0}
+                disabled={busy || cooldown > 0 || pin.length === 0}
                 onClick={() => {
                   setError(false)
                   setPin('')
@@ -99,7 +123,7 @@ export default function LockScreen({ onUnlock }: { onUnlock: () => void }) {
                 type="button"
                 className="pin-key aux"
                 aria-label="Стереть цифру"
-                disabled={busy || pin.length === 0}
+                disabled={busy || cooldown > 0 || pin.length === 0}
                 onClick={backspace}
               >
                 ⌫
@@ -111,7 +135,7 @@ export default function LockScreen({ onUnlock }: { onUnlock: () => void }) {
               key={key}
               type="button"
               className="pin-key"
-              disabled={busy}
+              disabled={busy || cooldown > 0}
               onClick={() => pushDigit(key)}
             >
               {key}
@@ -124,9 +148,9 @@ export default function LockScreen({ onUnlock }: { onUnlock: () => void }) {
         type="button"
         className="lock-submit"
         onClick={() => void submit()}
-        disabled={busy || pin.length < 4}
+        disabled={busy || cooldown > 0 || pin.length < 4}
       >
-        {busy ? 'Проверяю…' : 'Открыть'}
+        {cooldown > 0 ? `Подождите ${cooldown} с` : busy ? 'Проверяю…' : 'Открыть'}
       </button>
       <p className="lock-note">
         Код хранится на этом устройстве в виде отпечатка. Если забыть код, открыть записи можно

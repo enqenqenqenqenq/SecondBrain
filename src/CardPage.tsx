@@ -223,6 +223,25 @@ export default function CardPage({ id }: { id: string }) {
               })}
             </div>
           </div>
+
+          {summary.recentTopics.length > 0 && (
+            <div className="recent-topics">
+              <span className="activity-title">Последние темы перед встречей</span>
+              <ul className="recent-topics-list">
+                {summary.recentTopics.map((topic) => (
+                  <li key={topic.id}>
+                    <a
+                      className="recent-topic-link"
+                      href={`#/note/${encodeURIComponent(topic.id)}`}
+                    >
+                      <span className="recent-topic-text">{topic.headline}</span>
+                      <span className="recent-topic-date">{describeEvent(topic.event, now)}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </section>
       )}
 

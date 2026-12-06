@@ -43,6 +43,7 @@ export {
   watchCardFeed,
   watchRelatedCards,
   watchAllNoteCards,
+  watchAllNoteLinks,
   watchCardStats,
 } from './links'
 export type { CardOfNote, CardFeedEntry, CardStats, RelatedCard } from './links'

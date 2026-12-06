@@ -1,12 +1,14 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useWindowVirtualizer } from '@tanstack/react-virtual'
 import { ROLE_LABELS_LOWER } from './copy'
+import { openFeedWithTag } from './feedFilters'
 import { dateGroupLabel, isApproximate } from './noteFormat'
 import { isFutureNote, isNoteDone, isOverdueTask, isTaskLike, NOTE_KIND_LABELS } from './planning'
 import { REPEAT_LABELS } from './reminders'
 import { findRanges, makeSnippet, splitByRanges } from './search'
 import { describeEvent, isUnreviewed, toggleNoteDone } from './storage'
 import type { CardOfNote, LinkRole, Note } from './storage'
+import { noteTags } from './tags'
 import './NoteList.css'
 
 // Текст записи. При поиске найденное подсвечивается, а у длинной записи виден кусок вокруг него.
@@ -89,6 +91,12 @@ export default function NoteList({
     scrollMargin: offset,
   })
 
+  // Пересчитываем замеры виртуальных строк при изменении чипов, групп и отступов,
+  // чтобы строки никогда не наезжали друг на друга после асинхронной загрузки связей.
+  useLayoutEffect(() => {
+    virtualizer.measure()
+  }, [virtualizer, notes, noteCards, groups, words, offset])
+
   return (
     <div ref={listRef} className="list" style={{ height: virtualizer.getTotalSize() }}>
       {virtualizer.getVirtualItems().map((item) => {
@@ -97,6 +105,9 @@ export default function NoteList({
         const cardsOfNote = noteCards?.get(note.id) ?? []
         const shownCards = cardsOfNote.slice(0, 3)
         const extraCards = cardsOfNote.length - shownCards.length
+        const tags = noteTags(note)
+        const shownTags = tags.slice(0, 3)
+        const extraTags = tags.length - shownTags.length
         const taskLike = isTaskLike(note)
         const done = isNoteDone(note)
         const future = isFutureNote(note, now)
@@ -178,6 +189,21 @@ export default function NoteList({
                 </span>
               ))}
               {extraCards > 0 && <span className="row-card-chip more">+{extraCards}</span>}
+              {shownTags.map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  className="tag-pill"
+                  onClick={(e) => {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    openFeedWithTag(tag)
+                  }}
+                >
+                  #{tag}
+                </button>
+              ))}
+              {extraTags > 0 && <span className="row-card-chip more">+#{extraTags}</span>}
             </div>
           </a>
         )

@@ -109,7 +109,14 @@ export default function DossierList() {
 
   return (
     <main className="dossier">
-      <TopBar title={SCREEN_TITLES.dossier} />
+      <TopBar
+        title={SCREEN_TITLES.dossier}
+        right={
+          <a className="dossier-graph-btn" href="#/graph" title="Открыть граф связей">
+            Граф
+          </a>
+        }
+      />
 
       <div className="search">
         <svg className="search-icon" viewBox="0 0 20 20" aria-hidden="true">

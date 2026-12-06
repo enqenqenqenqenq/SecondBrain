@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
 import CardPicker from './CardPicker'
 import type { Picked } from './CardPicker'
 import { calendarDateKey } from './calendarLogic'
 import { ROLE_LABELS_LOWER } from './copy'
 import { combineConflictTexts, diffWords } from './diffWords'
+import { openFeedWithTag } from './feedFilters'
 import { buildCompletion, pruneMentions, splitMentions } from './mentions'
 import type { Picked as MentionPicked } from './mentions'
 import MentionTextarea from './MentionTextarea'
@@ -28,8 +29,10 @@ import {
   watchNote,
 } from './storage'
 import type { CardOfNote, ConflictChoice, EventTime, Note, NoteKind } from './storage'
+import { collectAllTags, noteTags } from './tags'
 import TimeSheet from './TimeSheet'
 import { useCards } from './useCards'
+import { useNotes } from './useNotes'
 import { useNow } from './useNow'
 import './NoteCard.css'
 
@@ -78,6 +81,8 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
   const [pickerOpen, setPickerOpen] = useState(false)
   const [copied, setCopied] = useState(false)
   const cards = useCards()
+  const { notes: allNotes } = useNotes()
+  const allTags = useMemo(() => collectAllTags(allNotes ?? []).map((t) => t.tag), [allNotes])
   const dialogRef = useRef<HTMLDialogElement>(null)
   const now = useNow()
 
@@ -269,6 +274,7 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
         <MentionTextarea
           id="note-draft"
           cards={cards ?? []}
+          tags={allTags}
           value={draft}
           onChange={setDraft}
           onPick={(p) => setMentions((list) => [...list, p])}
@@ -477,6 +483,21 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
         </button>
       </p>
       {error && <p className="empty">Не удалось сохранить время</p>}
+
+      {noteTags(note).length > 0 && (
+        <div className="note-tags-row" aria-label="Теги">
+          {noteTags(note).map((tag) => (
+            <button
+              key={tag}
+              type="button"
+              className="note-tag-chip"
+              onClick={() => openFeedWithTag(tag)}
+            >
+              #{tag}
+            </button>
+          ))}
+        </div>
+      )}
 
       <ul className="link-chips card-links" aria-label="Люди и места">
         {linked.map(({ card, role }) => (

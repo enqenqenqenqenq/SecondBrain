@@ -30,6 +30,12 @@ export function daysSinceEvent(event: EventTime, now: Date): number | null {
   return Math.max(0, Math.round((todayUtc - eventUtc) / MS_PER_DAY))
 }
 
+export interface RecentTopic {
+  id: string
+  headline: string
+  event: EventTime
+}
+
 export interface CardSummary {
   total: number
   withCount: number
@@ -37,9 +43,16 @@ export interface CardSummary {
   lastEvent: EventTime | null
   daysSinceLast: number | null
   lastPlace: RelatedCard | null
+  recentTopics: RecentTopic[]
 }
 
-// Сводка перед встречей: сколько записей, когда виделись, распределение ролей и последнее место.
+function topicHeadline(note: Note): string {
+  if (note.title?.trim()) return note.title.trim()
+  const firstLine = note.text.split(/\r?\n/)[0].trim()
+  return firstLine.length > 90 ? `${firstLine.slice(0, 89)}…` : firstLine
+}
+
+// Сводка перед встречей: сколько записей, когда виделись, распределение ролей, последнее место и 3 последние темы.
 export function buildCardSummary(
   feed: CardFeedEntry[],
   related: RelatedCard[],
@@ -62,6 +75,12 @@ export function buildCardSummary(
     }
   }
 
+  const recentTopics: RecentTopic[] = feed.slice(0, 3).map((entry) => ({
+    id: entry.note.id,
+    headline: topicHeadline(entry.note),
+    event: entry.note.event,
+  }))
+
   return {
     total: feed.length,
     withCount,
@@ -69,6 +88,7 @@ export function buildCardSummary(
     lastEvent,
     daysSinceLast,
     lastPlace,
+    recentTopics,
   }
 }
 

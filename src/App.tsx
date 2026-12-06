@@ -1,23 +1,26 @@
-import { useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import BottomNav from './BottomNav'
-import CalendarScreen from './CalendarScreen'
-import CardPage from './CardPage'
-import Complete from './Complete'
-import DossierList from './DossierList'
-import Dev from './Dev'
-import Feed from './Feed'
-import FullEntry from './FullEntry'
-import { isLockOn, sessionUnlocked } from './lock'
+import { clearUnlocked, getAutoLockMinutes, isLockOn, sessionUnlocked } from './lock'
 import LockScreen from './LockScreen'
-import NoteCard from './NoteCard'
+import PwaUpdateBanner from './PwaUpdateBanner'
 import QuickEntry from './QuickEntry'
 import ReminderBanner from './ReminderBanner'
-import ReviewScreen from './ReviewScreen'
-import Settings from './Settings'
 import Toast from './Toast'
 import type { ToastState } from './Toast'
 import { deleteNote, restoreNote } from './storage'
 import { useHashRoute } from './useHashRoute'
+
+const Feed = lazy(() => import('./Feed'))
+const CalendarScreen = lazy(() => import('./CalendarScreen'))
+const NoteCard = lazy(() => import('./NoteCard'))
+const Complete = lazy(() => import('./Complete'))
+const FullEntry = lazy(() => import('./FullEntry'))
+const Settings = lazy(() => import('./Settings'))
+const DossierList = lazy(() => import('./DossierList'))
+const GraphScreen = lazy(() => import('./GraphScreen'))
+const ReviewScreen = lazy(() => import('./ReviewScreen'))
+const CardPage = lazy(() => import('./CardPage'))
+const Dev = lazy(() => import('./Dev'))
 
 export default function App() {
   const route = useHashRoute()
@@ -26,6 +29,8 @@ export default function App() {
   // Проверка кода идёт до первой отрисовки: пока она не закончилась, ничего не показываем,
   // иначе записи мелькнут на экране запертого приложения
   const [lock, setLock] = useState<'checking' | 'locked' | 'open'>('checking')
+  const lastActiveRef = useRef(0)
+  const hiddenAtRef = useRef<number | null>(null)
 
   useEffect(() => {
     let alive = true
@@ -39,6 +44,75 @@ export default function App() {
       alive = false
     }
   }, [])
+
+  // Ручная блокировка с экрана настроек
+  useEffect(() => {
+    const lockNow = () => setLock('locked')
+    window.addEventListener('secondbrain:lock-now', lockNow)
+    return () => window.removeEventListener('secondbrain:lock-now', lockNow)
+  }, [])
+
+  // Автоблокировка PIN-кодом при простое или сворачивании приложения
+  useEffect(() => {
+    if (lock !== 'open') return
+    let cancelled = false
+    let cleanup: (() => void) | undefined
+
+    void isLockOn().then((enabled) => {
+      if (cancelled || !enabled) return
+      lastActiveRef.current = Date.now()
+      hiddenAtRef.current = null
+
+      const markActivity = () => {
+        lastActiveRef.current = Date.now()
+      }
+      const triggerLock = () => {
+        clearUnlocked()
+        setLock('locked')
+      }
+      const onVisibility = () => {
+        const minutes = getAutoLockMinutes()
+        if (minutes < 0) return
+        if (document.hidden) {
+          hiddenAtRef.current = Date.now()
+          if (minutes === 0) triggerLock()
+          return
+        }
+        const hiddenAt = hiddenAtRef.current
+        hiddenAtRef.current = null
+        if (hiddenAt !== null && minutes > 0 && Date.now() - hiddenAt >= minutes * 60_000) {
+          triggerLock()
+        } else {
+          lastActiveRef.current = Date.now()
+        }
+      }
+
+      const timer = window.setInterval(() => {
+        const minutes = getAutoLockMinutes()
+        if (minutes > 0 && Date.now() - lastActiveRef.current >= minutes * 60_000) {
+          triggerLock()
+        }
+      }, 15_000)
+
+      window.addEventListener('pointerdown', markActivity, { passive: true })
+      window.addEventListener('keydown', markActivity)
+      window.addEventListener('touchstart', markActivity, { passive: true })
+      document.addEventListener('visibilitychange', onVisibility)
+
+      cleanup = () => {
+        window.clearInterval(timer)
+        window.removeEventListener('pointerdown', markActivity)
+        window.removeEventListener('keydown', markActivity)
+        window.removeEventListener('touchstart', markActivity)
+        document.removeEventListener('visibilitychange', onVisibility)
+      }
+    })
+
+    return () => {
+      cancelled = true
+      cleanup?.()
+    }
+  }, [lock])
 
   // Сначала уходим в ленту, потом удаляем: карточка не успевает показать «запись не найдена»
   async function remove(id: string) {
@@ -102,17 +176,21 @@ export default function App() {
   return (
     <>
       <ReminderBanner />
-      {route.name === 'feed' && <Feed />}
-      {route.name === 'calendar' && <CalendarScreen initialDate={route.date} />}
-      {route.name === 'note' && <NoteCard id={route.id} onDelete={(id) => void remove(id)} />}
-      {route.name === 'complete' && <Complete id={route.id} />}
-      {route.name === 'entry' && <QuickEntry />}
-      {route.name === 'compose' && <FullEntry />}
-      {route.name === 'settings' && <Settings />}
-      {route.name === 'dossier' && <DossierList />}
-      {route.name === 'review' && <ReviewScreen />}
-      {route.name === 'card' && <CardPage id={route.id} />}
-      {import.meta.env.DEV && route.name === 'dev' && <Dev />}
+      <Suspense fallback={<div className="screen-loading" aria-busy="true" />}>
+        {route.name === 'feed' && <Feed />}
+        {route.name === 'calendar' && <CalendarScreen initialDate={route.date} />}
+        {route.name === 'note' && <NoteCard id={route.id} onDelete={(id) => void remove(id)} />}
+        {route.name === 'complete' && <Complete id={route.id} />}
+        {route.name === 'entry' && <QuickEntry />}
+        {route.name === 'compose' && <FullEntry />}
+        {route.name === 'settings' && <Settings />}
+        {route.name === 'dossier' && <DossierList />}
+        {route.name === 'graph' && <GraphScreen />}
+        {route.name === 'review' && <ReviewScreen />}
+        {route.name === 'card' && <CardPage id={route.id} />}
+        {import.meta.env.DEV && route.name === 'dev' && <Dev />}
+      </Suspense>
+      <PwaUpdateBanner />
       <Toast toast={toast} onUndo={(id) => void undoRemove(id)} onClose={closeToast} />
       <BottomNav route={route} />
     </>

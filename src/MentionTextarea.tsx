@@ -4,9 +4,13 @@ import { hasExactCard, matchCards } from './cardSearch'
 import { applyMention, findMention, mentionRole } from './mentions'
 import type { Picked } from './mentions'
 import type { Card, CardKind } from './storage'
+import { applyTag, findTagTrigger, isValidNewTag } from './tags'
 import './MentionTextarea.css'
 
-type Option = { type: 'card'; card: Card } | { type: 'new'; kind: CardKind }
+type Option =
+  | { type: 'card'; card: Card }
+  | { type: 'new'; kind: CardKind }
+  | { type: 'tag'; tag: string; isNew: boolean }
 
 const MAX_MATCHES = 6
 
@@ -14,6 +18,7 @@ const MAX_MATCHES = 6
 // ещё нет, можно создать нового человека или место, не выходя из записи. Выбор вставляет «@Имя» в текст.
 export default function MentionTextarea({
   cards,
+  tags = [],
   value,
   onChange,
   onPick,
@@ -23,6 +28,7 @@ export default function MentionTextarea({
   ...rest
 }: {
   cards: Card[]
+  tags?: string[]
   value: string
   onChange: (value: string) => void
   onPick: (picked: Picked) => void
@@ -39,7 +45,11 @@ export default function MentionTextarea({
   const [openUp, setOpenUp] = useState(false)
 
   const mention = findMention(value, caret)
+  const tagTrigger = mention ? null : findTagTrigger(value, caret)
   const name = mention?.query ?? ''
+  const tagQuery = tagTrigger?.query ?? ''
+  const lowerTagQuery = tagQuery.toLowerCase()
+
   const options: Option[] = mention
     ? [
         ...matchCards(cards, name)
@@ -49,9 +59,24 @@ export default function MentionTextarea({
           ? (['person', 'place'] as const).map((kind): Option => ({ type: 'new', kind }))
           : []),
       ]
-    : []
-  const mentionKey = mention ? value.slice(0, mention.start + 1) : null
-  const visible = mention !== null && dismissed !== mentionKey && options.length > 0
+    : tagTrigger
+      ? [
+          ...tags
+            .filter((t) => lowerTagQuery === '' || t.includes(lowerTagQuery))
+            .slice(0, MAX_MATCHES)
+            .map((tag): Option => ({ type: 'tag', tag, isNew: false })),
+          ...(isValidNewTag(lowerTagQuery) && !tags.includes(lowerTagQuery)
+            ? [{ type: 'tag' as const, tag: lowerTagQuery, isNew: true }]
+            : []),
+        ]
+      : []
+  const mentionKey = mention
+    ? value.slice(0, mention.start + 1)
+    : tagTrigger
+      ? value.slice(0, tagTrigger.start + 1)
+      : null
+  const visible =
+    (mention !== null || tagTrigger !== null) && dismissed !== mentionKey && options.length > 0
   const current = Math.min(active, Math.max(options.length - 1, 0))
 
   useLayoutEffect(() => {
@@ -86,11 +111,24 @@ export default function MentionTextarea({
   // следующее упоминание откроет подсказку, даже если оно на том же месте
   function moveCaret(nextValue: string, nextCaret: number) {
     setCaret(nextCaret)
-    if (findMention(nextValue, nextCaret) === null) setDismissed(null)
+    if (
+      findMention(nextValue, nextCaret) === null &&
+      findTagTrigger(nextValue, nextCaret) === null
+    ) {
+      setDismissed(null)
+    }
   }
 
   function choose(option: Option) {
-    if (!mention) return
+    if (option.type === 'tag' && tagTrigger) {
+      const result = applyTag(value, tagTrigger, caret, option.tag)
+      setCaret(result.caret)
+      window.setTimeout(() => ref.current?.setSelectionRange(result.caret, result.caret), 0)
+      setActive(0)
+      onChange(result.text)
+      return
+    }
+    if (!mention || option.type === 'tag') return
     const chosen = option.type === 'card' ? option.card.name : name
     const result = applyMention(value, mention, caret, chosen)
     setCaret(result.caret)
@@ -106,7 +144,7 @@ export default function MentionTextarea({
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (visible && mention) {
+    if (visible && (mention || tagTrigger)) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault()
         const step = e.key === 'ArrowDown' ? 1 : options.length - 1
@@ -129,12 +167,12 @@ export default function MentionTextarea({
     onKeyDown?.(e)
   }
 
-  function insertTrigger() {
+  function insertTrigger(symbol: '@' | '#') {
     const el = ref.current
     const pos = el ? (el.selectionStart ?? value.length) : value.length
     const before = value.slice(0, pos)
     const after = value.slice(el ? (el.selectionEnd ?? pos) : pos)
-    const prefix = before === '' || /\s$/.test(before) ? '@' : ' @'
+    const prefix = before === '' || /\s$/.test(before) ? symbol : ` ${symbol}`
     const nextValue = `${before}${prefix}${after}`
     const nextCaret = before.length + prefix.length
     setDismissed(null)
@@ -169,7 +207,15 @@ export default function MentionTextarea({
           type="button"
           className="mention-trigger"
           onMouseDown={(e) => e.preventDefault()}
-          onClick={insertTrigger}
+          onClick={() => insertTrigger('#')}
+        >
+          # Тег
+        </button>
+        <button
+          type="button"
+          className="mention-trigger"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => insertTrigger('@')}
         >
           @ Упомянуть
         </button>
@@ -179,21 +225,36 @@ export default function MentionTextarea({
           id={listId}
           className={visible && openUp ? 'mention-list mention-list-up' : 'mention-list'}
           role="listbox"
-          aria-label="Люди и места"
+          aria-label={tagTrigger ? 'Теги' : 'Люди и места'}
         >
           {options.map((option, i) => {
-            const title = option.type === 'card' ? option.card.name : name
+            const key =
+              option.type === 'card'
+                ? option.card.id
+                : option.type === 'tag'
+                  ? `tag-${option.tag}-${option.isNew}`
+                  : `new-${option.kind}`
+            const title =
+              option.type === 'card'
+                ? option.card.name
+                : option.type === 'tag'
+                  ? `#${option.tag}`
+                  : name
             const sub =
               option.type === 'card'
                 ? `${option.card.kind === 'person' ? 'Человек' : 'Место'}${
                     option.card.aliases.length > 0 ? `, ${option.card.aliases.join(', ')}` : ''
                   }`
-                : option.kind === 'person'
-                  ? 'Новый человек'
-                  : 'Новое место'
+                : option.type === 'tag'
+                  ? option.isNew
+                    ? 'Новый тег'
+                    : 'Тег'
+                  : option.kind === 'person'
+                    ? 'Новый человек'
+                    : 'Новое место'
             return (
               <li
-                key={option.type === 'card' ? option.card.id : `new-${option.kind}`}
+                key={key}
                 id={`${listId}-${i}`}
                 role="option"
                 aria-selected={i === current}

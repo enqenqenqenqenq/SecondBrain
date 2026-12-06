@@ -9,6 +9,7 @@ import { allUnreviewedNotes } from './review'
 import { completeNote, describeEvent, getNote, listCards, listCardsOfNote } from './storage'
 import { suggestCards, suggestTime } from './suggest'
 import type { Card, CardKind, EventTime, LinkRole, Note } from './storage'
+import { collectAllTags } from './tags'
 import TimeSheet from './TimeSheet'
 import { useNotes } from './useNotes'
 import { useNow } from './useNow'
@@ -50,6 +51,7 @@ export default function Complete({ id }: { id: string }) {
   const [error, setError] = useState(false)
   const now = useNow()
   const { notes: allNotes } = useNotes()
+  const allTags = useMemo(() => collectAllTags(allNotes ?? []).map((t) => t.tag), [allNotes])
   const otherUnreviewed = useMemo(
     () => (allNotes ? allUnreviewedNotes(allNotes).filter((n) => n.id !== id) : []),
     [allNotes, id],
@@ -190,6 +192,7 @@ export default function Complete({ id }: { id: string }) {
       <MentionTextarea
         id="complete-text"
         cards={cards}
+        tags={allTags}
         value={text}
         onChange={setText}
         onPick={pick}

@@ -2,8 +2,36 @@ import { isTaskLike } from './planning'
 import { matches } from './search'
 import { formatMinute, isUnreviewed } from './storage'
 import type { EventTime, Note } from './storage'
+import { noteTags } from './tags'
 
 export type FeedScope = 'all' | 'past' | 'future' | 'tasks'
+
+// Поиск, фильтры и скролл ленты помнятся, пока приложение открыто
+export const feedSaved: {
+  query: string
+  scope: FeedScope
+  unreviewed: boolean
+  period: EventTime | null
+  personId: string | null
+  placeId: string | null
+  tag: string | null
+  scrollY: number
+} = {
+  query: '',
+  scope: 'all',
+  unreviewed: false,
+  period: null,
+  personId: null,
+  placeId: null,
+  tag: null,
+  scrollY: 0,
+}
+
+export function openFeedWithTag(tag: string) {
+  feedSaved.tag = tag.toLowerCase()
+  feedSaved.scrollY = 0
+  window.location.hash = '#/feed'
+}
 
 export interface FeedFilters {
   words: string[] // слова поиска, пусто значит без поиска
@@ -11,6 +39,7 @@ export interface FeedFilters {
   period: EventTime | null // только записи, чьё время пересекается с периодом
   // Записи выбранных людей и мест: по набору номеров на каждую выбранную карточку. Запись должна быть в каждом.
   linked: ReadonlySet<string>[]
+  tag?: string | null
   scope?: FeedScope
   now?: Date
 }
@@ -28,6 +57,7 @@ export function hasFilters(filters: FeedFilters): boolean {
     filters.unreviewed ||
     filters.period !== null ||
     filters.linked.length > 0 ||
+    Boolean(filters.tag) ||
     (filters.scope !== undefined && filters.scope !== 'all')
   )
 }
@@ -47,12 +77,13 @@ export function filterNotes(
   foldedTextOf: (note: Note) => string,
 ): Note[] {
   if (!hasFilters(filters)) return notes
-  const { words, unreviewed, period, linked, scope, now } = filters
+  const { words, unreviewed, period, linked, tag, scope, now } = filters
   const nowStamp = formatMinute(now ?? new Date())
   return notes.filter(
     (note) =>
       (!unreviewed || isUnreviewed(note)) &&
       matchesScope(note, scope, nowStamp) &&
+      (!tag || noteTags(note).includes(tag)) &&
       (!period || overlaps(note.event, period)) &&
       linked.every((ids) => ids.has(note.id)) &&
       (words.length === 0 || matches(foldedTextOf(note), words)),

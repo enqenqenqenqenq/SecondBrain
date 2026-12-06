@@ -6,16 +6,12 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="theme-color" content="#3B6FD4" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: http://localhost:* http://127.0.0.1:* ws: wss:; object-src 'none'; base-uri 'self'; form-action 'self'"
+    />
     <title>SecondBrain</title>
-    <script>
-      // Тема ставится до отрисовки, иначе при тёмном выборе мелькнёт светлый фон
-      try {
-        var choice = localStorage.getItem('secondbrain.theme')
-        var systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches
-        var dark = choice === 'dark' || (choice !== 'light' && systemDark)
-        document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-      } catch (error) {}
-    </script>
+    <script src="./theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

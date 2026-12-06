@@ -1,12 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
-import { isLockOn, isPinFormatOk, PIN_MIN, setPin as savePin, turnOffLock } from './lock'
+import {
+  AUTO_LOCK_OPTIONS,
+  changePin,
+  clearUnlocked,
+  getAutoLockMinutes,
+  isLockOn,
+  isPinFormatOk,
+  PIN_MIN,
+  setAutoLockMinutes,
+  setPin as savePin,
+  turnOffLock,
+} from './lock'
+import type { AutoLockMinutes } from './lock'
 import './TimeSheet.css'
 
-// Раздел «Защита входа» в настройках: включить, сменить и выключить код.
-// Код подтверждается дважды при установке, а для выключения нужен текущий код.
+// Раздел «Защита входа» в настройках: включить, безопасно сменить, автоблокировка и выключение кода.
 export default function LockSection() {
   const [on, setOn] = useState<boolean | null>(null)
-  const [dialog, setDialog] = useState<'set' | 'off' | null>(null)
+  const [dialog, setDialog] = useState<'set' | 'change' | 'off' | null>(null)
+  const [autoLock, setAutoLock] = useState<AutoLockMinutes>(() => getAutoLockMinutes())
   const [pin, setPin] = useState('')
   const [repeat, setRepeat] = useState('')
   const [current, setCurrent] = useState('')
@@ -60,6 +72,30 @@ export default function LockSection() {
     }
   }
 
+  async function saveChange() {
+    if (!isPinFormatOk(pin)) {
+      setError(`Новый код состоит только из цифр, не короче ${PIN_MIN}`)
+      return
+    }
+    if (pin !== repeat) {
+      setError('Новые коды не совпадают')
+      return
+    }
+    setBusy(true)
+    try {
+      const ok = await changePin(current, pin)
+      if (!ok) {
+        setError('Текущий код не подошёл')
+        return
+      }
+      close()
+    } catch {
+      setError('Не удалось сменить код')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function disable() {
     setBusy(true)
     try {
@@ -107,28 +143,60 @@ export default function LockSection() {
       )}
 
       {on === true && (
-        <div className="settings-buttons">
-          <button
-            type="button"
-            className="settings-button secondary"
-            onClick={() => {
-              setError('')
-              setDialog('set')
+        <>
+          <div className="settings-buttons">
+            <button
+              type="button"
+              className="settings-button secondary"
+              onClick={() => {
+                setError('')
+                setDialog('change')
+              }}
+            >
+              Сменить код
+            </button>
+            <button
+              type="button"
+              className="settings-button secondary"
+              onClick={() => {
+                clearUnlocked()
+                window.dispatchEvent(new CustomEvent('secondbrain:lock-now'))
+              }}
+            >
+              Заблокировать сейчас
+            </button>
+            <button
+              type="button"
+              className="settings-button secondary"
+              onClick={() => {
+                setError('')
+                setDialog('off')
+              }}
+            >
+              Выключить защиту
+            </button>
+          </div>
+
+          <label className="field-label" htmlFor="lock-autolock">
+            Автоблокировка
+          </label>
+          <select
+            id="lock-autolock"
+            className="sync-input"
+            value={String(autoLock)}
+            onChange={(e) => {
+              const next = Number(e.target.value) as AutoLockMinutes
+              setAutoLock(next)
+              setAutoLockMinutes(next)
             }}
           >
-            Сменить код
-          </button>
-          <button
-            type="button"
-            className="settings-button secondary"
-            onClick={() => {
-              setError('')
-              setDialog('off')
-            }}
-          >
-            Выключить защиту
-          </button>
-        </div>
+            {AUTO_LOCK_OPTIONS.map((opt) => (
+              <option key={opt.value} value={String(opt.value)}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </>
       )}
 
       <dialog
@@ -143,14 +211,18 @@ export default function LockSection() {
       >
         <div className="sheet-head">
           <h2 id="lock-dialog-title">
-            {dialog === 'off' ? 'Выключить защиту' : on ? 'Новый код' : 'Код на приложение'}
+            {dialog === 'off'
+              ? 'Выключить защиту'
+              : dialog === 'change'
+                ? 'Смена кода'
+                : 'Код на приложение'}
           </h2>
           <button type="button" className="link-button" onClick={close}>
             Закрыть
           </button>
         </div>
 
-        {dialog === 'off' ? (
+        {(dialog === 'off' || dialog === 'change') && (
           <>
             <label className="field-label" htmlFor="lock-current">
               Текущий код
@@ -169,10 +241,12 @@ export default function LockSection() {
               autoFocus
             />
           </>
-        ) : (
+        )}
+
+        {dialog !== 'off' && (
           <>
             <label className="field-label" htmlFor="lock-new">
-              Код
+              {dialog === 'change' ? 'Новый код' : 'Код'}
             </label>
             <input
               id="lock-new"
@@ -185,7 +259,7 @@ export default function LockSection() {
                 setPin(e.target.value.replace(/\D/g, ''))
                 setError('')
               }}
-              autoFocus
+              autoFocus={dialog === 'set'}
             />
             <label className="field-label" htmlFor="lock-repeat">
               Повторите код
@@ -211,8 +285,17 @@ export default function LockSection() {
           <button
             type="button"
             className="settings-button"
-            disabled={busy || (dialog === 'off' ? current.length < PIN_MIN : !pin)}
-            onClick={() => void (dialog === 'off' ? disable() : enable())}
+            disabled={
+              busy ||
+              (dialog === 'off'
+                ? current.length < PIN_MIN
+                : dialog === 'change'
+                  ? current.length < PIN_MIN || !pin
+                  : !pin)
+            }
+            onClick={() =>
+              void (dialog === 'off' ? disable() : dialog === 'change' ? saveChange() : enable())
+            }
           >
             {busy ? 'Сохраняю…' : dialog === 'off' ? 'Выключить' : 'Сохранить код'}
           </button>

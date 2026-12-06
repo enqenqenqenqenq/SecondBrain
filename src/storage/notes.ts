@@ -3,6 +3,7 @@ import { bumpClock } from './clock'
 import { db, getDeviceId } from './db'
 import { advanceRepeatEvent, isValidEvent } from './fuzzyTime'
 import { eventAt } from './time'
+import { extractTags, USER_TAG_IGNORED } from '../tags'
 import type { ChecklistItem, ListOptions, Note, NoteKind, NotePatch, RepeatRule } from './types'
 
 function cleanText(text: string): string {
@@ -18,6 +19,7 @@ export interface CreateNoteOptions {
   checklist?: ChecklistItem[]
   repeat?: RepeatRule | null
   remindMinutes?: number | null
+  tagIds?: string[]
   markReviewed?: boolean
 }
 
@@ -49,7 +51,7 @@ export async function createNote(
     event: event ?? eventAt(new Date(now)),
     timeIsAuto: event === undefined,
     reviewedAt: options?.markReviewed ? now : null,
-    tagIds: [],
+    tagIds: Array.from(new Set([...(options?.tagIds ?? []), ...extractTags(value)])),
     createdAt: now,
     updatedAt: now,
     rev: 1,
@@ -116,6 +118,13 @@ export async function updateNote(id: string, patch: NotePatch): Promise<Note | u
   // Пустое изменение не считается правкой: лишний номер правки только засорил бы синхронизацию
   if (Object.values(patch).every((value) => value === undefined)) return existing
   const trimmedTitle = patch.title === undefined ? undefined : patch.title.trim()
+  const autoTags =
+    text !== undefined && patch.tagIds === undefined
+      ? [
+          ...(existing.tagIds.includes(USER_TAG_IGNORED) ? [USER_TAG_IGNORED] : []),
+          ...extractTags(text),
+        ]
+      : undefined
   return touch(id, () => ({
     ...(text !== undefined && { text }),
     ...(trimmedTitle !== undefined && { title: trimmedTitle || undefined }),
@@ -129,7 +138,11 @@ export async function updateNote(id: string, patch: NotePatch): Promise<Note | u
         .map((item) => ({ ...item, text: item.text.trim() })),
     }),
     ...(patch.event !== undefined && { event: patch.event, timeIsAuto: false }),
-    ...(patch.tagIds !== undefined && { tagIds: patch.tagIds }),
+    ...(patch.tagIds !== undefined
+      ? { tagIds: patch.tagIds }
+      : autoTags
+        ? { tagIds: autoTags }
+        : {}),
     ...(patch.reviewedAt !== undefined && { reviewedAt: patch.reviewedAt }),
     ...(patch.conflictOf !== undefined && { conflictOf: patch.conflictOf }),
   }))

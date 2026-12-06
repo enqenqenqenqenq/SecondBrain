@@ -36,9 +36,36 @@ export function parseQuery(query: string): string[] {
   return fold(query).split(/\s+/).filter(Boolean)
 }
 
-// Запись подходит, если в ней есть все слова запроса, в любом порядке
+const EN_KEYS = "`qwertyuiop[]asdfghjkl;'zxcvbnm,."
+const RU_KEYS = 'ёйцукенгшщзхъфывапролджэячсмитьбю'
+
+const LAYOUT_MAP = (() => {
+  const map = new Map<string, string>()
+  for (let i = 0; i < EN_KEYS.length; i++) {
+    map.set(EN_KEYS[i], RU_KEYS[i] === 'ё' ? 'е' : RU_KEYS[i])
+    map.set(RU_KEYS[i] === 'ё' ? 'е' : RU_KEYS[i], EN_KEYS[i])
+  }
+  map.set('ё', 'e')
+  return map
+})()
+
+// Переводит слово между раскладками EN <-> RU для поиска с опечаткой раскладки
+export function flipLayout(text: string): string {
+  let out = ''
+  for (const ch of text) {
+    out += LAYOUT_MAP.get(ch) ?? ch
+  }
+  return out
+}
+
+function wordVariants(word: string): string[] {
+  const flipped = flipLayout(word)
+  return flipped !== word ? [word, flipped] : [word]
+}
+
+// Запись подходит, если в ней есть все слова запроса (учитывая ошибочную раскладку EN/RU)
 export function matches(foldedText: string, words: string[]): boolean {
-  return words.every((word) => foldedText.includes(word))
+  return words.every((word) => wordVariants(word).some((variant) => foldedText.includes(variant)))
 }
 
 // Места найденных слов в исходном тексте, пересекающиеся и соседние склеены
@@ -47,10 +74,12 @@ export function findRanges(text: string, words: string[]): Range[] {
   const folded = fold(text)
   const found: Range[] = []
   for (const word of words) {
-    let at = folded.indexOf(word)
-    while (at !== -1) {
-      found.push({ start: at, end: at + word.length })
-      at = folded.indexOf(word, at + word.length)
+    for (const variant of wordVariants(word)) {
+      let at = folded.indexOf(variant)
+      while (at !== -1) {
+        found.push({ start: at, end: at + variant.length })
+        at = folded.indexOf(variant, at + variant.length)
+      }
     }
   }
   found.sort((a, b) => a.start - b.start || a.end - b.end)

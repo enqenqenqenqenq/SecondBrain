@@ -11,7 +11,9 @@ import { completeNote, createNote, deleteNote, describeEvent, eventAt } from './
 import type { EventTime, LinkRole } from './storage'
 import { parseTimeFromText } from './timeFromText'
 import TimeSheet from './TimeSheet'
+import { collectAllTags } from './tags'
 import { useCards } from './useCards'
+import { useNotes } from './useNotes'
 import { useNow } from './useNow'
 import './QuickEntry.css'
 
@@ -62,6 +64,8 @@ export default function QuickEntry() {
   const [timeOpen, setTimeOpen] = useState(false)
   const [dismissedKey, setDismissedKey] = useState<string | null>(null)
   const cards = useCards()
+  const { notes: allNotes } = useNotes()
+  const allTags = useMemo(() => collectAllTags(allNotes ?? []).map((t) => t.tag), [allNotes])
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const now = useNow()
 
@@ -192,12 +196,13 @@ export default function QuickEntry() {
         id="quick-text"
         inputRef={inputRef}
         cards={cards ?? []}
+        tags={allTags}
         value={text}
         onChange={setText}
         onPick={(p) => setPicked((list) => [...list, p])}
         onKeyDown={onKeyDown}
         autoGrow
-        placeholder="Запишите мысль… (@ для человека или места, дату можно текстом)"
+        placeholder="Запишите мысль… (@ человек/место, # тег, дату можно текстом)"
         autoFocus
       />
 

@@ -1,12 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  changePin,
+  getAutoLockMinutes,
+  getPinLockout,
   hashPin,
+  isLockOn,
   isPinFormatOk,
   randomSalt,
+  recordPinFailure,
+  resetPinFailures,
+  setAutoLockMinutes,
   setPin,
   turnOffLock,
   verifyPin,
-  isLockOn,
 } from './lock'
 import { db } from './storage/db'
 
@@ -73,5 +79,37 @@ describe('защита входа', () => {
     expect(await isLockOn()).toBe(true)
     expect(await turnOffLock('4321')).toBe(true)
     expect(await isLockOn()).toBe(false)
+  })
+
+  it('безопасно меняет код без отключения защиты и только со старым кодом', async () => {
+    await setPin('1111')
+    expect(await changePin('9999', '2222')).toBe(false)
+    expect(await verifyPin('1111')).toBe(true)
+    expect(await changePin('1111', '2222')).toBe(true)
+    expect(await isLockOn()).toBe(true)
+    expect(await verifyPin('1111')).toBe(false)
+    expect(await verifyPin('2222')).toBe(true)
+  })
+
+  it('сохраняет и читает интервал автоблокировки', () => {
+    setAutoLockMinutes(0)
+    expect(getAutoLockMinutes()).toBe(0)
+    setAutoLockMinutes(15)
+    expect(getAutoLockMinutes()).toBe(15)
+    setAutoLockMinutes(-1)
+    expect(getAutoLockMinutes()).toBe(-1)
+  })
+
+  it('увеличивает задержку после повторных неверных попыток и сбрасывает при входе', () => {
+    resetPinFailures()
+    const t0 = 1_700_000_000_000
+    expect(recordPinFailure(t0).remainingSec).toBe(0)
+    expect(recordPinFailure(t0 + 100).remainingSec).toBe(0)
+    expect(recordPinFailure(t0 + 200).remainingSec).toBe(5)
+    expect(recordPinFailure(t0 + 6000).remainingSec).toBe(15)
+    expect(getPinLockout(t0 + 7000).attempts).toBe(4)
+    expect(getPinLockout(t0 + 7000).remainingSec).toBe(14)
+    resetPinFailures()
+    expect(getPinLockout(t0 + 7000).attempts).toBe(0)
   })
 })
