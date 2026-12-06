@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import BottomNav from './BottomNav'
+import CalendarScreen from './CalendarScreen'
 import CardPage from './CardPage'
 import Complete from './Complete'
 import DossierList from './DossierList'
@@ -70,7 +71,7 @@ export default function App() {
           target.isContentEditable)
       if (document.querySelector('dialog[open]')) return
       if (e.altKey && !e.ctrlKey && !e.metaKey) {
-        const tabs = ['#/', '#/feed', '#/review', '#/dossier', '#/settings']
+        const tabs = ['#/', '#/feed', '#/calendar', '#/review', '#/dossier', '#/settings']
         const index = Number(e.key) - 1
         if (index >= 0 && index < tabs.length) {
           e.preventDefault()
@@ -100,6 +101,7 @@ export default function App() {
   return (
     <>
       {route.name === 'feed' && <Feed />}
+      {route.name === 'calendar' && <CalendarScreen initialDate={route.date} />}
       {route.name === 'note' && <NoteCard id={route.id} onDelete={(id) => void remove(id)} />}
       {route.name === 'complete' && <Complete id={route.id} />}
       {route.name === 'entry' && <QuickEntry />}

@@ -4,6 +4,7 @@ export type Route =
   | { name: 'entry' }
   | { name: 'compose' }
   | { name: 'feed' }
+  | { name: 'calendar'; date?: string }
   | { name: 'note'; id: string }
   | { name: 'complete'; id: string }
   | { name: 'settings' }
@@ -16,6 +17,9 @@ const read = (): Route => {
   const hash = window.location.hash
   if (hash === '#/compose') return { name: 'compose' }
   if (hash === '#/feed') return { name: 'feed' }
+  if (hash === '#/calendar') return { name: 'calendar' }
+  const calDay = /^#\/calendar\/(\d{4}-\d{2}-\d{2})$/.exec(hash)
+  if (calDay) return { name: 'calendar', date: calDay[1] }
   if (hash === '#/settings') return { name: 'settings' }
   if (hash === '#/dossier') return { name: 'dossier' }
   if (hash === '#/review') return { name: 'review' }

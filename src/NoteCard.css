@@ -288,11 +288,15 @@
 }
 
 .note-tool {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
   height: 30px;
   padding: 0 12px;
   font: inherit;
   font-size: 13px;
   color: var(--text);
+  text-decoration: none;
   cursor: pointer;
   background: var(--surface);
   border: 1px solid var(--border);

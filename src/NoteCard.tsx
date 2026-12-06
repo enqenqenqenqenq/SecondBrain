@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
 import CardPicker from './CardPicker'
 import type { Picked } from './CardPicker'
+import { calendarDateKey } from './calendarLogic'
 import { ROLE_LABELS_LOWER } from './copy'
 import { combineConflictTexts, diffWords } from './diffWords'
 import { buildCompletion, pruneMentions, splitMentions } from './mentions'
@@ -456,6 +457,9 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
         <button type="button" className="note-tool" onClick={() => void copyNoteText(note.text)}>
           {copied ? 'Скопировано ✓' : 'Скопировать'}
         </button>
+        <a className="note-tool" href={`#/calendar/${calendarDateKey(note.event)}`}>
+          В календаре
+        </a>
         {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
           <button type="button" className="note-tool" onClick={() => void shareNoteText(note.text)}>
             Поделиться

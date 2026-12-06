@@ -66,3 +66,14 @@
   font-weight: 700;
   color: var(--accent);
 }
+
+@media (max-width: 480px) {
+  .nav {
+    gap: 2px;
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+  }
+
+  .nav a {
+    font-size: 10.5px;
+  }
+}

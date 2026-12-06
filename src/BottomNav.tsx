@@ -4,7 +4,7 @@ import { useNotes } from './useNotes'
 import type { Route } from './useHashRoute'
 import './BottomNav.css'
 
-type TabRoute = 'entry' | 'feed' | 'review' | 'dossier' | 'settings'
+type TabRoute = 'entry' | 'feed' | 'calendar' | 'review' | 'dossier' | 'settings'
 
 const TABS: {
   route: TabRoute
@@ -13,6 +13,7 @@ const TABS: {
 }[] = [
   { route: 'entry', href: '#/', label: 'Запись' },
   { route: 'feed', href: '#/feed', label: 'Лента' },
+  { route: 'calendar', href: '#/calendar', label: 'Календарь' },
   { route: 'review', href: '#/review', label: 'Итоги' },
   { route: 'dossier', href: '#/dossier', label: 'Досье' },
   { route: 'settings', href: '#/settings', label: 'Настройки' },
@@ -36,6 +37,15 @@ function TabIcon({ route }: { route: TabRoute }) {
           <circle cx="4" cy="6" r="1" fill="currentColor" stroke="none" />
           <circle cx="4" cy="12" r="1" fill="currentColor" stroke="none" />
           <circle cx="4" cy="18" r="1" fill="currentColor" stroke="none" />
+        </svg>
+      )
+    case 'calendar':
+      return (
+        <svg viewBox="0 0 24 24" className="nav-icon" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="18" rx="2" />
+          <line x1="16" y1="2" x2="16" y2="6" />
+          <line x1="8" y1="2" x2="8" y2="6" />
+          <line x1="3" y1="10" x2="21" y2="10" />
         </svg>
       )
     case 'review':
@@ -70,7 +80,10 @@ export default function BottomNav({ route }: { route: Route }) {
 
   // Карточка записи открывается из ленты, поэтому подсвечиваем вкладку «Лента»
   const tab =
-    route.name === 'entry' || route.name === 'settings' || route.name === 'review'
+    route.name === 'entry' ||
+    route.name === 'settings' ||
+    route.name === 'review' ||
+    route.name === 'calendar'
       ? route.name
       : route.name === 'dossier' || route.name === 'card'
         ? 'dossier'
