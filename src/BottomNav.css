@@ -25,18 +25,44 @@
   text-decoration: none;
 }
 
-.nav-dot {
+.nav-icon-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+}
+
+.nav-icon {
   width: 20px;
   height: 20px;
-  background: var(--disabled-bg);
-  border-radius: 50%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.nav-badge {
+  position: absolute;
+  top: -4px;
+  right: -10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--accent-contrast);
+  background: var(--accent);
+  border-radius: 999px;
 }
 
 .nav a[aria-current='page'] {
   font-weight: 700;
   color: var(--accent);
-}
-
-.nav a[aria-current='page'] .nav-dot {
-  background: var(--accent);
 }

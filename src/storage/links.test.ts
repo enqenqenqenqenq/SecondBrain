@@ -5,6 +5,7 @@ import {
   cardStats,
   countNotesOfCard,
   listCardFeed,
+  listRelatedCards,
   createCard,
   createNote,
   deleteCard,
@@ -402,12 +403,22 @@ describe('счётчики карточек', () => {
     const n1 = await createNote('раз', minute('2024-01-01T10:00'))
     const n2 = await createNote('два', minute('2026-02-02T10:00'))
     const n3 = await createNote('три', minute('2025-03-03T10:00'))
-    await linkNote(n1.id, a.id)
-    await linkNote(n2.id, a.id)
+    await linkNote(n1.id, a.id, 'with')
+    await linkNote(n2.id, a.id, 'mentioned')
     await linkNote(n3.id, b.id)
     const stats = await cardStats()
-    expect(stats.get(a.id)).toEqual({ count: 2, last: n2.event })
-    expect(stats.get(b.id)).toEqual({ count: 1, last: n3.event })
+    expect(stats.get(a.id)).toEqual({
+      count: 2,
+      last: n2.event,
+      withCount: 1,
+      lastWith: n1.event,
+    })
+    expect(stats.get(b.id)).toEqual({
+      count: 1,
+      last: n3.event,
+      withCount: 0,
+      lastWith: null,
+    })
     expect(stats.size).toBe(2)
   })
 
@@ -419,7 +430,12 @@ describe('счётчики карточек', () => {
     for (const n of [old, fresh, gone]) await linkNote(n.id, a.id)
     await unlinkNote(gone.id, a.id)
     await deleteNote(fresh.id)
-    expect((await cardStats()).get(a.id)).toEqual({ count: 1, last: old.event })
+    expect((await cardStats()).get(a.id)).toEqual({
+      count: 1,
+      last: old.event,
+      withCount: 0,
+      lastWith: null,
+    })
     await deleteNote(old.id)
     expect((await cardStats()).get(a.id)).toBeUndefined()
   })
@@ -434,5 +450,39 @@ describe('счётчики карточек', () => {
     await linkNote(second.id, a.id)
     expect((await cardStats()).get(a.id)?.count).toBe(2)
     expect((await cardStats()).get(a.id)?.last).toEqual(second.event)
+  })
+})
+
+describe('частые связи карточек', () => {
+  it('считает совместные записи с другими людьми и местами, игнорирует удалённые', async () => {
+    const anna = await createCard({ kind: 'person', name: 'Анна' })
+    const boris = await createCard({ kind: 'person', name: 'Борис' })
+    const cafe = await createCard({ kind: 'place', name: 'Кафе' })
+    const gone = await createCard({ kind: 'person', name: 'Удалён' })
+
+    const n1 = await createNote('раз', minute('2026-01-10T12:00'))
+    const n2 = await createNote('два', minute('2026-02-10T12:00'))
+    const n3 = await createNote('три', minute('2026-03-10T12:00'))
+    const dead = await createNote('удалена', minute('2026-04-10T12:00'))
+
+    await linkNote(n1.id, anna.id, 'with')
+    await linkNote(n1.id, boris.id, 'with')
+    await linkNote(n1.id, cafe.id)
+
+    await linkNote(n2.id, anna.id, 'with')
+    await linkNote(n2.id, cafe.id)
+    await linkNote(n2.id, gone.id)
+
+    await linkNote(n3.id, anna.id, 'with')
+    await linkNote(dead.id, anna.id, 'with')
+    await linkNote(dead.id, boris.id, 'with')
+    await deleteNote(dead.id)
+    await deleteCard(gone.id)
+
+    const related = await listRelatedCards(anna.id)
+    expect(related.map((r) => [r.card.name, r.count, r.lastEvent])).toEqual([
+      ['Кафе', 2, n2.event],
+      ['Борис', 1, n1.event],
+    ])
   })
 })

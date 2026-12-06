@@ -169,6 +169,8 @@ export function watchCardFeed(
 export interface CardStats {
   count: number // сколько живых записей связано с карточкой
   last: EventTime | null // время самой свежей из них
+  withCount: number // сколько записей с ролью «был со мной»
+  lastWith: EventTime | null // время самой свежей записи с ролью «был со мной»
 }
 
 // Сколько записей у каждой карточки и когда была последняя. Для списка досье.
@@ -184,20 +186,103 @@ export async function cardStats(): Promise<Map<string, CardStats>> {
   const newer = (a: Note, b: Note) =>
     a.event.from === b.event.from ? a.createdAt > b.createdAt : a.event.from > b.event.from
   const best = new Map<string, Note>()
+  const bestWith = new Map<string, Note>()
   const stats = new Map<string, CardStats>()
   for (const link of links) {
     const note = notes.get(link.ownerId)
     if (!note) continue
-    const entry = stats.get(link.cardId) ?? { count: 0, last: null }
+    const entry = stats.get(link.cardId) ?? { count: 0, last: null, withCount: 0, lastWith: null }
     entry.count++
     const current = best.get(link.cardId)
     if (!current || newer(note, current)) {
       best.set(link.cardId, note)
       entry.last = note.event
     }
+    if (link.role === 'with') {
+      entry.withCount++
+      const currentWith = bestWith.get(link.cardId)
+      if (!currentWith || newer(note, currentWith)) {
+        bestWith.set(link.cardId, note)
+        entry.lastWith = note.event
+      }
+    }
     stats.set(link.cardId, entry)
   }
   return stats
+}
+
+export interface RelatedCard {
+  card: Card
+  count: number // сколько общих живых записей с исходной карточкой
+  lastEvent: EventTime // время самой свежей общей записи
+}
+
+const byName = new Intl.Collator('ru').compare
+
+// Карточки людей и мест, которые встречаются в одних и тех же записях с cardId (без ИИ, по таблице связей)
+export async function listRelatedCards(cardId: string): Promise<RelatedCard[]> {
+  const ownLinks = await db.links
+    .where('cardId')
+    .equals(cardId)
+    .filter((l) => l.deletedAt === null && l.ownerType === 'note')
+    .toArray()
+  if (ownLinks.length === 0) return []
+
+  const noteIds = [...new Set(ownLinks.map((l) => l.ownerId))]
+  const liveNotes = new Map<string, Note>()
+  ;(await db.notes.bulkGet(noteIds)).forEach((n) => {
+    if (n && n.deletedAt === null) liveNotes.set(n.id, n)
+  })
+  const liveNoteIds = [...liveNotes.keys()]
+  if (liveNoteIds.length === 0) return []
+
+  const siblingLinks = await db.links
+    .where('[ownerType+ownerId]')
+    .anyOf(liveNoteIds.map((nid) => ['note', nid]))
+    .filter((l) => l.deletedAt === null && l.cardId !== cardId)
+    .toArray()
+  if (siblingLinks.length === 0) return []
+
+  const grouped = new Map<string, { noteIds: Set<string>; lastNote: Note }>()
+  const newer = (a: Note, b: Note) =>
+    a.event.from === b.event.from ? a.createdAt > b.createdAt : a.event.from > b.event.from
+
+  for (const link of siblingLinks) {
+    const note = liveNotes.get(link.ownerId)
+    if (!note) continue
+    const bucket = grouped.get(link.cardId)
+    if (!bucket) {
+      grouped.set(link.cardId, { noteIds: new Set([note.id]), lastNote: note })
+    } else {
+      bucket.noteIds.add(note.id)
+      if (newer(note, bucket.lastNote)) bucket.lastNote = note
+    }
+  }
+
+  const otherIds = [...grouped.keys()]
+  const otherCards = await db.cards.bulkGet(otherIds)
+  const result: RelatedCard[] = []
+  otherIds.forEach((otherId, i) => {
+    const card = otherCards[i]
+    const bucket = grouped.get(otherId)
+    if (card && card.deletedAt === null && bucket) {
+      result.push({ card, count: bucket.noteIds.size, lastEvent: bucket.lastNote.event })
+    }
+  })
+
+  return result.sort((a, b) => b.count - a.count || byName(a.card.name, b.card.name))
+}
+
+export function watchRelatedCards(
+  cardId: string,
+  onChange: (cards: RelatedCard[]) => void,
+  onError?: (error: unknown) => void,
+): () => void {
+  const subscription = liveQuery(() => listRelatedCards(cardId)).subscribe({
+    next: onChange,
+    error: onError,
+  })
+  return () => subscription.unsubscribe()
 }
 
 export function watchCardStats(

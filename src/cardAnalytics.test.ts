@@ -1,0 +1,211 @@
+import { describe, expect, it } from 'vitest'
+import {
+  avatarHue,
+  buildCardSummary,
+  cardInitials,
+  daysSinceEvent,
+  longTimeNoSee,
+  monthlyActivity,
+  sortCards,
+} from './cardAnalytics'
+import { dayEvent, monthEvent } from './storage'
+import type { Card, CardFeedEntry, CardStats, Note, RelatedCard } from './storage'
+
+const mkCard = (id: string, name: string, kind: 'person' | 'place' = 'person'): Card => ({
+  id,
+  kind,
+  name,
+  aliases: [],
+  description: '',
+  birthday: null,
+  facts: [],
+  address: '',
+  mergedInto: null,
+  createdAt: 1,
+  updatedAt: 1,
+  rev: 1,
+  deviceId: 'd',
+  deletedAt: null,
+})
+
+const mkNote = (id: string, event: Note['event']): Note => ({
+  id,
+  text: id,
+  event,
+  timeIsAuto: false,
+  reviewedAt: 1,
+  tagIds: [],
+  createdAt: 1,
+  updatedAt: 1,
+  rev: 1,
+  deviceId: 'd',
+  deletedAt: null,
+})
+
+describe('daysSinceEvent', () => {
+  const now = new Date(2026, 11, 6, 15, 0) // 6 дек 2026
+
+  it('считает разницу в днях до полуночи now и не даёт отрицательных чисел', () => {
+    expect(daysSinceEvent(dayEvent(2026, 12, 6), now)).toBe(0)
+    expect(daysSinceEvent(dayEvent(2026, 12, 1), now)).toBe(5)
+    expect(daysSinceEvent(dayEvent(2026, 12, 20), now)).toBe(0)
+    expect(daysSinceEvent({ precision: 'day', from: 'bad', to: 'bad' }, now)).toBeNull()
+  })
+})
+
+describe('buildCardSummary', () => {
+  const now = new Date(2026, 11, 6, 15, 0)
+
+  it('собирает роли, давность и самое свежее место встречи', () => {
+    const feed: CardFeedEntry[] = [
+      { note: mkNote('n1', dayEvent(2026, 11, 1)), role: 'with' },
+      { note: mkNote('n2', dayEvent(2026, 10, 1)), role: 'mentioned' },
+      { note: mkNote('n3', dayEvent(2026, 9, 1)), role: 'with' },
+    ]
+    const oldCafe = mkCard('p1', 'Старое кафе', 'place')
+    const newPark = mkCard('p2', 'Парк', 'place')
+    const friend = mkCard('u2', 'Борис', 'person')
+    const related: RelatedCard[] = [
+      { card: friend, count: 3, lastEvent: dayEvent(2026, 11, 15) },
+      { card: oldCafe, count: 2, lastEvent: dayEvent(2026, 9, 1) },
+      { card: newPark, count: 1, lastEvent: dayEvent(2026, 11, 1) },
+    ]
+
+    const summary = buildCardSummary(feed, related, now)
+    expect(summary.total).toBe(3)
+    expect(summary.withCount).toBe(2)
+    expect(summary.mentionedCount).toBe(1)
+    expect(summary.daysSinceLast).toBe(35)
+    expect(summary.lastPlace?.card.id).toBe('p2')
+  })
+
+  it('корректно работает на пустой ленте', () => {
+    const summary = buildCardSummary([], [], now)
+    expect(summary).toEqual({
+      total: 0,
+      withCount: 0,
+      mentionedCount: 0,
+      lastEvent: null,
+      daysSinceLast: null,
+      lastPlace: null,
+    })
+  })
+})
+
+describe('monthlyActivity', () => {
+  it('строит бакеты за последние 6 месяцев в хронологическом порядке', () => {
+    const now = new Date(2026, 11, 6) // дек 2026 -> июл..дек
+    const feed: CardFeedEntry[] = [
+      { note: mkNote('1', dayEvent(2026, 12, 2)), role: 'with' },
+      { note: mkNote('2', dayEvent(2026, 12, 5)), role: 'with' },
+      { note: mkNote('3', monthEvent(2026, 10)), role: null },
+      { note: mkNote('4', dayEvent(2026, 1, 15)), role: 'with' }, // вне окна 6 мес
+    ]
+    const buckets = monthlyActivity(feed, now, 6)
+    expect(buckets.map((b) => [b.label, b.count])).toEqual([
+      ['июл', 0],
+      ['авг', 0],
+      ['сен', 0],
+      ['окт', 1],
+      ['ноя', 0],
+      ['дек', 2],
+    ])
+  })
+})
+
+describe('longTimeNoSee', () => {
+  const now = new Date(2026, 11, 6)
+
+  it('выбирает только людей с ≥2 встречами и паузой от 30 дней, игнорируя места и упоминания', () => {
+    const anna = mkCard('1', 'Анна')
+    const boris = mkCard('2', 'Борис')
+    const vera = mkCard('3', 'Вера')
+    const cafe = mkCard('4', 'Кафе', 'place')
+
+    const stats = new Map<string, CardStats>([
+      [
+        anna.id,
+        {
+          count: 3,
+          last: dayEvent(2026, 10, 1),
+          withCount: 3,
+          lastWith: dayEvent(2026, 10, 1), // 66 дн
+        },
+      ],
+      [
+        boris.id,
+        {
+          count: 5,
+          last: dayEvent(2026, 12, 1),
+          withCount: 1, // мало встреч «был со мной»
+          lastWith: dayEvent(2026, 8, 1),
+        },
+      ],
+      [
+        vera.id,
+        {
+          count: 4,
+          last: dayEvent(2026, 11, 25),
+          withCount: 4,
+          lastWith: dayEvent(2026, 11, 25), // всего 11 дн
+        },
+      ],
+      [
+        cafe.id,
+        {
+          count: 4,
+          last: dayEvent(2026, 9, 1),
+          withCount: 4,
+          lastWith: dayEvent(2026, 9, 1),
+        },
+      ],
+    ])
+
+    const stale = longTimeNoSee([anna, boris, vera, cafe], stats, now)
+    expect(stale.map((s) => [s.card.name, s.days])).toEqual([['Анна', 66]])
+  })
+})
+
+describe('sortCards и аватары', () => {
+  it('сортирует по алфавиту, частоте, недавним и давним', () => {
+    const a = mkCard('a', 'Алиса')
+    const b = mkCard('b', 'Борис')
+    const v = mkCard('v', 'Вера')
+    const stats = new Map<string, CardStats>([
+      [a.id, { count: 1, last: dayEvent(2026, 10, 1), withCount: 1, lastWith: null }],
+      [b.id, { count: 5, last: dayEvent(2026, 11, 1), withCount: 5, lastWith: null }],
+    ])
+
+    expect(sortCards([v, b, a], stats, 'alpha').map((c) => c.name)).toEqual([
+      'Алиса',
+      'Борис',
+      'Вера',
+    ])
+    expect(sortCards([a, b, v], stats, 'freq').map((c) => c.name)).toEqual([
+      'Борис',
+      'Алиса',
+      'Вера',
+    ])
+    expect(sortCards([a, b, v], stats, 'recent').map((c) => c.name)).toEqual([
+      'Борис',
+      'Алиса',
+      'Вера',
+    ])
+    expect(sortCards([v, b, a], stats, 'stale').map((c) => c.name)).toEqual([
+      'Алиса',
+      'Борис',
+      'Вера',
+    ])
+  })
+
+  it('вычисляет инициалы и стабильный оттенок аватара', () => {
+    expect(cardInitials('Анна')).toBe('АН')
+    expect(cardInitials('Анна Петрова')).toBe('АП')
+    expect(cardInitials('   ')).toBe('?')
+    const h1 = avatarHue('Анна')
+    const h2 = avatarHue('Анна')
+    expect(h1).toBe(h2)
+    expect(h1).toBeGreaterThanOrEqual(0)
+    expect(h1).toBeLessThan(360)
+  })
+})

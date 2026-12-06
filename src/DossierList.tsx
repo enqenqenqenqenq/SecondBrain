@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { upcomingBirthdays } from './birthdays'
+import { avatarHue, cardInitials, longTimeNoSee, sortCards } from './cardAnalytics'
+import type { DossierSort } from './cardAnalytics'
 import { matchCards } from './cardSearch'
 import NewCardSheet from './NewCardSheet'
 import { formatBirthday } from './noteFormat'
@@ -14,6 +16,13 @@ const NOTES: [string, string, string] = ['запись', 'записи', 'зап
 const DAYS: [string, string, string] = ['день', 'дня', 'дней']
 const YEARS: [string, string, string] = ['год', 'года', 'лет']
 
+const SORT_OPTIONS: { value: DossierSort; label: string }[] = [
+  { value: 'alpha', label: 'По имени' },
+  { value: 'freq', label: 'Частые' },
+  { value: 'recent', label: 'Недавние' },
+  { value: 'stale', label: 'Давно' },
+]
+
 // «Сегодня», «Завтра» или «через 5 дней»: в пределах месяца дни считаем, а не показываем дату
 const whenText = (inDays: number): string => {
   if (inDays === 0) return 'Сегодня'
@@ -21,8 +30,12 @@ const whenText = (inDays: number): string => {
   return `Через ${withUnit(inDays, DAYS)}`
 }
 
-// Вкладка и поиск помнятся, пока приложение открыто: после карточки список возвращается в тот же вид
-const saved: { kind: CardKind; query: string } = { kind: 'person', query: '' }
+// Вкладка, поиск и сортировка помнятся, пока приложение открыто: после карточки список возвращается в тот же вид
+const saved: { kind: CardKind; query: string; sort: DossierSort } = {
+  kind: 'person',
+  query: '',
+  sort: 'alpha',
+}
 
 function useCardStats(): Map<string, CardStats> | null {
   const [stats, setStats] = useState<Map<string, CardStats> | null>(null)
@@ -30,28 +43,41 @@ function useCardStats(): Map<string, CardStats> | null {
   return stats
 }
 
-// Список досье: люди и места отдельными вкладками, поиск по имени и прозвищу
+// Список досье: люди и места отдельными вкладками, поиск по имени и прозвищу, сортировка и напоминания
 export default function DossierList() {
   const cards = useCards()
   const stats = useCardStats()
   const now = useNow()
   const [kind, setKind] = useState(saved.kind)
   const [query, setQuery] = useState(saved.query)
+  const [sort, setSort] = useState<DossierSort>(saved.sort)
   const [creating, setCreating] = useState(false)
 
-  const shown = useMemo(
-    () =>
-      cards
-        ? matchCards(
-            cards.filter((c) => c.kind === kind),
-            query,
-          )
-        : null,
-    [cards, kind, query],
-  )
+  const counts = useMemo(() => {
+    let person = 0
+    let place = 0
+    for (const c of cards ?? []) {
+      if (c.kind === 'person') person++
+      else place++
+    }
+    return { person, place }
+  }, [cards])
 
-  // Ближайшие дни рождения не зависят от вкладки и поиска: это напоминание, а не список
+  const shown = useMemo(() => {
+    if (!cards) return null
+    const filtered = matchCards(
+      cards.filter((c) => c.kind === kind),
+      query,
+    )
+    return query.trim() ? filtered : sortCards(filtered, stats, sort)
+  }, [cards, kind, query, sort, stats])
+
+  // Ближайшие дни рождения и блок «давно не виделись» — напоминания без ИИ
   const soon = useMemo(() => upcomingBirthdays(cards ?? [], now, 30), [cards, now])
+  const stale = useMemo(
+    () => (cards && stats ? longTimeNoSee(cards, stats, now, 2, 30, 5) : []),
+    [cards, stats, now],
+  )
 
   function changeKind(value: CardKind) {
     saved.kind = value
@@ -60,6 +86,10 @@ export default function DossierList() {
   function changeQuery(value: string) {
     saved.query = value
     setQuery(value)
+  }
+  function changeSort(value: DossierSort) {
+    saved.sort = value
+    setSort(value)
   }
 
   const sub = (card: Card) => {
@@ -92,10 +122,26 @@ export default function DossierList() {
       <div className="segmented" role="group" aria-label="Вид карточек">
         {(['person', 'place'] as const).map((k) => (
           <button key={k} type="button" aria-pressed={kind === k} onClick={() => changeKind(k)}>
-            {k === 'person' ? 'Люди' : 'Места'}
+            {k === 'person' ? `Люди · ${counts.person}` : `Места · ${counts.place}`}
           </button>
         ))}
       </div>
+
+      {!query.trim() && (
+        <div className="sort-row" role="group" aria-label="Сортировка списка">
+          {SORT_OPTIONS.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              className="sort-chip"
+              aria-pressed={sort === opt.value}
+              onClick={() => changeSort(opt.value)}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {soon.length > 0 && (
         <section className="birthdays" aria-labelledby="birthdays-title">
@@ -116,10 +162,49 @@ export default function DossierList() {
         </section>
       )}
 
+      {kind === 'person' && !query.trim() && stale.length > 0 && (
+        <section className="birthdays stale-contacts" aria-labelledby="stale-title">
+          <h2 id="stale-title">Давно не виделись</h2>
+          <ul>
+            {stale.map(({ card, days }) => (
+              <li key={card.id}>
+                <a href={`#/card/${encodeURIComponent(card.id)}`}>
+                  <span className="birthday-when">{withUnit(days, DAYS)} назад</span>
+                  <span className="birthday-who">{card.name}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <ul className="dossier-list">
         {shown?.map((card) => (
           <li key={card.id}>
             <a href={`#/card/${encodeURIComponent(card.id)}`} className="dossier-row">
+              {card.kind === 'person' ? (
+                <span
+                  className="dossier-avatar"
+                  aria-hidden="true"
+                  style={{ ['--hue' as string]: avatarHue(card.name) }}
+                >
+                  {cardInitials(card.name)}
+                </span>
+              ) : (
+                <span className="dossier-avatar place" aria-hidden="true">
+                  <svg
+                    viewBox="0 0 20 20"
+                    width="16"
+                    height="16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                  >
+                    <path d="M10 18s5.5-5 5.5-9.5a5.5 5.5 0 1 0-11 0C4.5 13 10 18 10 18Z" />
+                    <circle cx="10" cy="8.5" r="2" />
+                  </svg>
+                </span>
+              )}
               <span className="dossier-row-main">
                 <span className="dossier-row-name">{card.name}</span>
                 <span className="dossier-row-sub">{sub(card)}</span>

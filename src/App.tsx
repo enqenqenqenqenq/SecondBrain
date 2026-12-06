@@ -63,7 +63,7 @@ export default function App() {
 
   return (
     <>
-      <SyncIndicator />
+      <SyncIndicator hidden={route.name === 'complete'} />
       {route.name === 'feed' && <Feed />}
       {route.name === 'note' && <NoteCard id={route.id} onDelete={(id) => void remove(id)} />}
       {route.name === 'complete' && <Complete id={route.id} />}

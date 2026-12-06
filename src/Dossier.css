@@ -231,3 +231,200 @@
   font-size: 13px;
   color: var(--text);
 }
+
+/* Полоса сортировки в списке досье */
+.sort-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 12px;
+}
+
+.sort-chip {
+  height: 30px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+}
+
+.sort-chip[aria-pressed='true'] {
+  font-weight: 600;
+  color: var(--text-h);
+  background: var(--mark);
+  border-color: var(--accent);
+}
+
+/* Аватар с инициалами или пином места */
+.dossier-avatar {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: hsl(var(--hue, 220) 55% 32%);
+  background: hsl(var(--hue, 220) 75% 92%);
+  border-radius: 50%;
+}
+
+:root[data-theme='dark'] .dossier-avatar {
+  color: hsl(var(--hue, 220) 80% 82%);
+  background: hsl(var(--hue, 220) 35% 24%);
+}
+
+.dossier-avatar.place {
+  color: var(--accent);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+/* Сводка перед встречей и спарклайн активности */
+.card-summary {
+  margin: 16px 0 0;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+
+.summary-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.summary-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.summary-place {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.summary-label {
+  font-size: 12px;
+  color: var(--text);
+}
+
+.summary-stale {
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.activity-block {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.activity-title {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.activity-bars {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+  align-items: end;
+  height: 78px;
+}
+
+.activity-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  height: 100%;
+}
+
+.activity-count {
+  min-height: 14px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  color: var(--text-h);
+}
+
+.activity-bar {
+  width: 100%;
+  max-width: 28px;
+  background: var(--border);
+  border-radius: 4px 4px 2px 2px;
+}
+
+.activity-bar.active {
+  background: var(--accent);
+}
+
+.activity-month {
+  font-size: 11px;
+  color: var(--text);
+}
+
+/* Частые связи в карточке */
+.related-section {
+  margin-top: 8px;
+}
+
+.related-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.related-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: 14px;
+  color: var(--text-h);
+  text-decoration: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.related-chip.place {
+  border-style: dashed;
+}
+
+.related-count {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+}

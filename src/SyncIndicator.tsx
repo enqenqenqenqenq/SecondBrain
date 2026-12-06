@@ -3,11 +3,11 @@ import { visualLabel, visualState, visualTitle } from './sync/messages'
 import SyncIcon from './SyncIcon'
 import './SyncIndicator.css'
 
-export default function SyncIndicator() {
+export default function SyncIndicator({ hidden = false }: { hidden?: boolean }) {
   const { status, pending } = useSync()
 
-  // Если синхронизация не подключена, не загромождаем экран
-  if (status.kind === 'off') {
+  // Если синхронизация не подключена или экран содержит свою верхнюю панель действий, скрываем индикатор
+  if (hidden || status.kind === 'off') {
     return null
   }
 

@@ -31,14 +31,16 @@ export {
   listCardsOfNote,
   listNotesOfCard,
   listCardFeed,
+  listRelatedCards,
   countNotesOfCard,
   cardStats,
   watchCardsOfNote,
   watchNotesOfCard,
   watchCardFeed,
+  watchRelatedCards,
   watchCardStats,
 } from './links'
-export type { CardOfNote, CardFeedEntry, CardStats } from './links'
+export type { CardOfNote, CardFeedEntry, CardStats, RelatedCard } from './links'
 export { listConflictCopies, watchConflictCopies, resolveConflict } from './conflicts'
 export type { ConflictChoice } from './conflicts'
 export { completeNote } from './complete'
