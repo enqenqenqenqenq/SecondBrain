@@ -219,6 +219,9 @@ function toNote(o: Raw, allowDeleted = false): Note | null {
   if (o.color !== undefined && o.color !== null && !VALID_COLORS.has(o.color as NoteColor)) {
     return null
   }
+  if (o.archivedAt !== undefined && o.archivedAt !== null && !isNum(o.archivedAt)) {
+    return null
+  }
   if (
     o.remindMinutes !== undefined &&
     o.remindMinutes !== null &&
@@ -244,6 +247,7 @@ function toNote(o: Raw, allowDeleted = false): Note | null {
     ...(o.pinned ? { pinned: true } : {}),
     ...(o.priority && o.priority !== 'normal' ? { priority: o.priority as NotePriority } : {}),
     ...(o.color ? { color: o.color as NoteColor } : {}),
+    ...(o.archivedAt !== undefined && { archivedAt: o.archivedAt as number | null }),
     ...(checklist && { checklist }),
     event: { precision: e.precision, from: e.from, to: e.to },
     timeIsAuto: o.timeIsAuto,

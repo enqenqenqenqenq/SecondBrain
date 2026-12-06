@@ -35,6 +35,7 @@ export interface Note {
   pinned?: boolean
   priority?: NotePriority
   color?: NoteColor | null
+  archivedAt?: number | null
   event: EventTime
   timeIsAuto: boolean
   reviewedAt: number | null
@@ -59,6 +60,7 @@ export interface NotePatch {
   pinned?: boolean
   priority?: NotePriority
   color?: NoteColor | null
+  archivedAt?: number | null
   event?: EventTime
   tagIds?: string[]
   reviewedAt?: number | null

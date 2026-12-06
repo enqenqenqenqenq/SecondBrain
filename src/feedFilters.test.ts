@@ -291,4 +291,26 @@ describe('сортировка, без связей, в этот день и с�
       maxYear: 2026,
     })
   })
+
+  it('скрывает архивные записи по умолчанию и показывает их на вкладке Архив', () => {
+    const active = note('активная', dayEvent(2026, 12, 6))
+    const archived = { ...note('архивная', dayEvent(2026, 12, 5)), archivedAt: 1000 }
+    expect(run([active, archived], { scope: 'all' })).toEqual(['активная'])
+    expect(run([active, archived], { scope: 'archived' })).toEqual(['архивная'])
+  })
+
+  it('комбинирует нескольких людей по логике И и ИЛИ', () => {
+    const annaOnly = note('встреча с Анной', dayEvent(2026, 12, 1))
+    const dimaOnly = note('созвон с Димой', dayEvent(2026, 12, 2))
+    const both = note('обед Анна и Дима', dayEvent(2026, 12, 3))
+    const setA = new Set([annaOnly.id, both.id])
+    const setD = new Set([dimaOnly.id, both.id])
+
+    expect(
+      run([annaOnly, dimaOnly, both], { peopleLinked: [setA, setD], peopleMode: 'and' }),
+    ).toEqual(['обед Анна и Дима'])
+    expect(
+      run([annaOnly, dimaOnly, both], { peopleLinked: [setA, setD], peopleMode: 'or' }),
+    ).toEqual(['встреча с Анной', 'созвон с Димой', 'обед Анна и Дима'])
+  })
 })

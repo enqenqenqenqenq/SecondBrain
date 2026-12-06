@@ -1,0 +1,107 @@
+.trash-screen {
+  box-sizing: border-box;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom));
+}
+
+.trash-screen .back {
+  display: inline-block;
+  padding: 4px 0;
+  font-size: 14px;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.trash-actions-bar {
+  margin: 12px 0;
+}
+
+.trash-confirm-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.trash-clear-btn,
+.trash-cancel-btn,
+.trash-restore-btn,
+.trash-delete-btn {
+  height: 34px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text-h);
+}
+
+.trash-clear-btn.danger,
+.trash-delete-btn {
+  color: var(--danger);
+  border-color: var(--danger);
+  background: none;
+}
+
+.trash-restore-btn {
+  color: var(--accent-contrast);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.trash-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trash-item {
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.trash-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.trash-days {
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.trash-title {
+  margin-bottom: 4px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-h);
+}
+
+.trash-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--text-h);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.trash-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}

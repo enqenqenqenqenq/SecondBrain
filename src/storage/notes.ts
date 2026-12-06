@@ -152,6 +152,7 @@ export async function updateNote(id: string, patch: NotePatch): Promise<Note | u
       priority: patch.priority === 'normal' ? undefined : patch.priority,
     }),
     ...(patch.color !== undefined && { color: patch.color }),
+    ...(patch.archivedAt !== undefined && { archivedAt: patch.archivedAt }),
     ...(patch.checklist !== undefined && {
       checklist: patch.checklist
         .filter((item) => item.text.trim() !== '')
@@ -263,6 +264,73 @@ export async function restoreNote(id: string): Promise<boolean> {
   if (!current || current.deletedAt === null) return false
   await touch(id, () => ({ deletedAt: null }))
   return true
+}
+
+export const TRASH_RETENTION_DAYS = 30
+const TRASH_RETENTION_MS = TRASH_RETENTION_DAYS * 86_400_000
+
+// Убрать запись в архив (скрыта из основной ленты и планов, но не удалена)
+export async function archiveNote(id: string): Promise<Note | undefined> {
+  const note = await touch(id, (n) =>
+    n.deletedAt !== null || typeof n.archivedAt === 'number' ? null : { archivedAt: Date.now() },
+  )
+  return note && note.deletedAt === null ? note : undefined
+}
+
+// Вернуть запись из архива в основную ленту
+export async function unarchiveNote(id: string): Promise<Note | undefined> {
+  const note = await touch(id, (n) =>
+    n.deletedAt !== null || typeof n.archivedAt !== 'number' ? null : { archivedAt: null },
+  )
+  return note && note.deletedAt === null ? note : undefined
+}
+
+// Удалённые записи за последние 30 дней для раздела «Корзина»
+export async function listDeletedNotes(now: number = Date.now()): Promise<Note[]> {
+  const deleted = await db.notes
+    .filter((n) => n.deletedAt !== null && now - n.deletedAt <= TRASH_RETENTION_MS)
+    .toArray()
+  deleted.sort((a, b) => (b.deletedAt ?? 0) - (a.deletedAt ?? 0))
+  return deleted
+}
+
+export function watchDeletedNotes(
+  onChange: (notes: Note[]) => void,
+  onError?: (error: unknown) => void,
+): () => void {
+  const subscription = liveQuery(() => listDeletedNotes()).subscribe({
+    next: onChange,
+    error: onError,
+  })
+  return () => subscription.unsubscribe()
+}
+
+// Окончательное удаление одной записи из Корзины и её связей
+export async function permanentlyDeleteNote(id: string): Promise<boolean> {
+  return db.transaction('rw', db.notes, db.links, async () => {
+    const current = await db.notes.get(id)
+    if (!current || current.deletedAt === null) return false
+    await db.notes.delete(id)
+    const noteLinks = await db.links.where('[ownerType+ownerId]').equals(['note', id]).toArray()
+    if (noteLinks.length > 0) await db.links.bulkDelete(noteLinks.map((l) => l.id))
+    return true
+  })
+}
+
+// Очистить всю Корзину (окончательно удалить все мягко удалённые записи и их связи)
+export async function emptyTrash(): Promise<number> {
+  return db.transaction('rw', db.notes, db.links, async () => {
+    const deleted = await db.notes.filter((n) => n.deletedAt !== null).toArray()
+    if (deleted.length === 0) return 0
+    const ids = deleted.map((n) => n.id)
+    const idSet = new Set(ids)
+    await db.notes.bulkDelete(ids)
+    const links = await db.links
+      .filter((l) => l.ownerType === 'note' && idSet.has(l.ownerId))
+      .toArray()
+    if (links.length > 0) await db.links.bulkDelete(links.map((l) => l.id))
+    return ids.length
+  })
 }
 
 // Следит за записями: сообщает полный список сразу и после каждого изменения, в том числе из другой вкладки

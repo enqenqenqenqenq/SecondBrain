@@ -12,6 +12,10 @@ import { noteTags } from './tags'
 import { NOTE_PRIORITY_LABELS } from './textLinks'
 import './NoteList.css'
 
+const EXPAND_MIN_CHARS = 180
+const isExpandable = (text: string): boolean =>
+  text.length > EXPAND_MIN_CHARS || text.split('\n').length > 3
+
 // Текст записи. При поиске найденное подсвечивается, а у длинной записи виден кусок вокруг него.
 function RowText({ text, words }: { text: string; words: string[] }) {
   if (words.length === 0) return <>{text}</>
@@ -32,6 +36,11 @@ export default function NoteList({
   roles,
   noteCards,
   grouped = false,
+  selectMode = false,
+  selectedIds,
+  onToggleSelect,
+  onSwipeReview,
+  onSwipeArchive,
 }: {
   notes: Note[]
   now: Date
@@ -42,9 +51,27 @@ export default function NoteList({
   noteCards?: ReadonlyMap<string, CardOfNote[]> | null
   // Показывать заголовки групп дат при переходе к другому периоду
   grouped?: boolean
+  selectMode?: boolean
+  selectedIds?: ReadonlySet<string>
+  onToggleSelect?: (id: string) => void
+  onSwipeReview?: (note: Note) => void
+  onSwipeArchive?: (note: Note) => void
 }) {
   const listRef = useRef<HTMLDivElement>(null)
   const [offset, setOffset] = useState(0)
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set())
+  const [swipeState, setSwipeState] = useState<{ id: string; dx: number } | null>(null)
+  const touchRef = useRef<{ id: string; x: number; y: number; active: boolean } | null>(null)
+  const suppressClickIdRef = useRef<string | null>(null)
+
+  const toggleExpand = (id: string) => {
+    setExpandedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
 
   const groups = useMemo(() => {
     if (!grouped) return null
@@ -92,11 +119,11 @@ export default function NoteList({
     scrollMargin: offset,
   })
 
-  // Пересчитываем замеры виртуальных строк при изменении чипов, групп и отступов,
+  // Пересчитываем замеры виртуальных строк при изменении чипов, групп, отступов и раскрытия,
   // чтобы строки никогда не наезжали друг на друга после асинхронной загрузки связей.
   useLayoutEffect(() => {
     virtualizer.measure()
-  }, [virtualizer, notes, noteCards, groups, words, offset])
+  }, [virtualizer, notes, noteCards, groups, words, offset, expandedIds, selectMode])
 
   return (
     <div ref={listRef} className="list" style={{ height: virtualizer.getTotalSize() }}>
@@ -113,11 +140,17 @@ export default function NoteList({
         const done = isNoteDone(note)
         const future = isFutureNote(note, now)
         const overdue = isOverdueTask(note, now)
+        const selected = Boolean(selectedIds?.has(note.id))
+        const expanded = expandedIds.has(note.id)
+        const canExpand = words.length === 0 && isExpandable(note.text)
+        const swipeDx = swipeState?.id === note.id ? swipeState.dx : 0
+        const canSwipe = !selectMode && Boolean(onSwipeReview || onSwipeArchive)
         const rowClass = [
           'row',
           future && !done ? 'is-future' : '',
           overdue ? 'is-overdue' : '',
           done ? 'is-done' : '',
+          selected ? 'is-selected' : '',
           note.color ? `note-color-${note.color}` : '',
         ]
           .filter(Boolean)
@@ -132,12 +165,78 @@ export default function NoteList({
             ref={virtualizer.measureElement}
             className={rowClass}
             style={{
-              transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)`,
+              transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)${swipeDx ? ` translateX(${swipeDx}px)` : ''}`,
+            }}
+            onClick={(e) => {
+              if (suppressClickIdRef.current === note.id) {
+                e.preventDefault()
+                suppressClickIdRef.current = null
+                return
+              }
+              if (selectMode && onToggleSelect) {
+                e.preventDefault()
+                onToggleSelect(note.id)
+              }
+            }}
+            onTouchStart={(e) => {
+              if (!canSwipe) return
+              const t = e.changedTouches[0]
+              if (t) touchRef.current = { id: note.id, x: t.clientX, y: t.clientY, active: false }
+            }}
+            onTouchMove={(e) => {
+              const cur = touchRef.current
+              if (!cur || cur.id !== note.id) return
+              const t = e.changedTouches[0]
+              if (!t) return
+              const dx = t.clientX - cur.x
+              const dy = t.clientY - cur.y
+              if (!cur.active) {
+                if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
+                  touchRef.current = null
+                  return
+                }
+                if (Math.abs(dx) < 16) return
+                cur.active = true
+              }
+              const clamped = Math.max(-88, Math.min(88, dx))
+              setSwipeState({ id: note.id, dx: clamped })
+            }}
+            onTouchEnd={() => {
+              const cur = touchRef.current
+              touchRef.current = null
+              const dx = swipeState?.id === note.id ? swipeState.dx : 0
+              setSwipeState(null)
+              if (!cur || cur.id !== note.id || !cur.active) return
+              if (Math.abs(dx) >= 72) {
+                suppressClickIdRef.current = note.id
+                if (dx > 0) onSwipeReview?.(note)
+                else onSwipeArchive?.(note)
+              }
             }}
           >
             {groupHeading && <div className="row-group">{groupHeading}</div>}
+            {swipeDx > 24 && (
+              <div className="row-swipe-hint right">
+                {isUnreviewed(note) ? '✓ Разобрано' : '↺ Вернуть в неразобранные'}
+              </div>
+            )}
+            {swipeDx < -24 && (
+              <div className="row-swipe-hint left">
+                {typeof note.archivedAt === 'number' ? 'Из архива' : 'В архив'}
+              </div>
+            )}
             <div className="row-body">
-              {taskLike && (
+              {selectMode && (
+                <input
+                  type="checkbox"
+                  className="row-select-check"
+                  checked={selected}
+                  aria-label="Выбрать запись"
+                  onChange={() => onToggleSelect?.(note.id)}
+                  onClick={(e) => e.stopPropagation()}
+                />
+              )}
+              {taskLike && !selectMode && (
                 <button
                   type="button"
                   className={done ? 'task-check done' : 'task-check'}
@@ -154,9 +253,30 @@ export default function NoteList({
               )}
               <div className="row-content">
                 {note.title && <div className="row-title">{note.title}</div>}
-                <div className={words.length > 0 ? 'row-text searching' : 'row-text'}>
+                <div
+                  className={[
+                    'row-text',
+                    words.length > 0 ? 'searching' : '',
+                    expanded ? 'expanded' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
+                >
                   <RowText text={note.text} words={words} />
                 </div>
+                {canExpand && (
+                  <button
+                    type="button"
+                    className="row-expand-btn"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      toggleExpand(note.id)
+                    }}
+                  >
+                    {expanded ? 'Свернуть' : 'Показать полностью'}
+                  </button>
+                )}
               </div>
             </div>
             <div className="row-meta">

@@ -3,8 +3,11 @@ import {
   approximateEventsForMonth,
   buildAgenda,
   buildMonthGrid,
+  buildWeekGrid,
+  buildYearHeatmap,
   heatLevel,
   parseDateKey,
+  startOfIsoWeek,
   summarizeMonth,
   toDateKey,
 } from './calendarLogic'
@@ -129,5 +132,37 @@ describe('логика единого календаря', () => {
       busyDays: 3,
       approxCount: 2,
     })
+  })
+
+  it('строит недельную сетку с почасовой шкалой и годовую тепловую карту (без архива)', () => {
+    const notes = [
+      note('Весь день', dayEvent(2026, 12, 6), { kind: 'task' }),
+      note('Обед', minuteEvent(2026, 12, 6, 13, 30), { kind: 'event' }),
+      note('Архивное событие', minuteEvent(2026, 12, 6, 15, 0), {
+        kind: 'event',
+        archivedAt: 100,
+      }),
+    ]
+    const cards = [person('Анна', { month: 12, day: 6 })]
+
+    const monday = startOfIsoWeek(2026, 12, 6)
+    expect(monday.getDate()).toBe(30) // 30 ноября 2026 — понедельник
+
+    const week = buildWeekGrid(2026, 12, 6, notes, cards, now)
+    expect(week).toHaveLength(7)
+    const sunday = week[6]
+    expect(sunday.key).toBe('2026-12-06')
+    expect(sunday.allDay.map((n) => n.text)).toEqual(['Весь день'])
+    expect(sunday.timed.map((t) => `${t.hour}:${t.minute} ${t.note.text}`)).toEqual(['13:30 Обед'])
+    expect(sunday.birthdays.map((b) => b.name)).toEqual(['Анна'])
+
+    const yearMap = buildYearHeatmap(2026, notes, cards, now)
+    expect(yearMap).toHaveLength(12)
+    const dec = yearMap[11]
+    expect(dec.month).toBe(12)
+    const day6 = dec.days.find((d) => d.day === 6)!
+    expect(day6.count).toBe(3) // 2 активные записи + 1 ДР
+    expect(day6.heat).toBe(2)
+    expect(day6.isToday).toBe(true)
   })
 })

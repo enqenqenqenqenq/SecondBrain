@@ -484,3 +484,73 @@
   border: 1px solid var(--border);
   border-radius: 999px;
 }
+
+.count-reset.active {
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.bulk-bar {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1.5px solid var(--accent);
+  border-radius: 12px;
+}
+
+.bulk-bar-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--text-h);
+}
+
+.bulk-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bulk-btn {
+  height: 30px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-h);
+  cursor: pointer;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.bulk-btn.danger {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.bulk-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.bulk-tag-form {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.bulk-tag-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text-h);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}

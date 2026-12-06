@@ -5,13 +5,26 @@ import type { Picked } from './CardPicker'
 import { calendarDateKey } from './calendarLogic'
 import { ROLE_LABELS_LOWER } from './copy'
 import { combineConflictTexts, diffWords } from './diffWords'
-import { openFeedWithTag } from './feedFilters'
+import { feedSaved, openFeedWithTag } from './feedFilters'
+import FormatToolbar from './FormatToolbar'
 import { buildCompletion, pruneMentions, splitMentions } from './mentions'
 import type { Picked as MentionPicked } from './mentions'
 import MentionTextarea from './MentionTextarea'
 import { isApproximate } from './noteFormat'
-import { isNoteDone, isOverdueTask, isTaskLike, NOTE_KIND_LABELS, postponeEvent } from './planning'
+import { getNoteRevisions, recordNoteRevision } from './noteHistory'
+import type { NoteRevision } from './noteHistory'
+import { isNoteDone, isTaskLike, NOTE_KIND_LABELS, postponeEvent } from './planning'
 import {
+  extractNoteLinks,
+  findBacklinks,
+  parseRichBlocks,
+  resolveNoteLink,
+  tokenizeInline,
+} from './richText'
+import { findRanges, splitByRanges } from './search'
+import { parseAdvancedQuery } from './searchQuery'
+import {
+  archiveNote,
   completeNote,
   createCard,
   createNote,
@@ -23,6 +36,7 @@ import {
   resolveConflict,
   toggleChecklistItem,
   toggleNoteDone,
+  unarchiveNote,
   unmarkReviewed,
   updateNote,
   watchCardsOfNote,
@@ -39,7 +53,7 @@ import type {
   NotePriority,
 } from './storage'
 import { collectAllTags, noteTags } from './tags'
-import { NOTE_COLOR_OPTIONS, NOTE_PRIORITY_LABELS, splitTextUrls } from './textLinks'
+import { NOTE_COLOR_OPTIONS, NOTE_PRIORITY_LABELS } from './textLinks'
 import TimeSheet from './TimeSheet'
 import { useCards } from './useCards'
 import { useNotes } from './useNotes'
@@ -60,6 +74,167 @@ function DiffText({ text, other }: { text: string; other: string }) {
         ),
       )}
     </>
+  )
+}
+
+function HighlightedText({ text, words }: { text: string; words: string[] }) {
+  if (words.length === 0) return <>{text}</>
+  const ranges = findRanges(text, words)
+  if (ranges.length === 0) return <>{text}</>
+  return (
+    <>
+      {splitByRanges(text, ranges).map((part, i) =>
+        part.mark ? (
+          <mark key={i} className="search-hit">
+            {part.text}
+          </mark>
+        ) : (
+          part.text
+        ),
+      )}
+    </>
+  )
+}
+
+function RichInlineText({
+  text,
+  linked,
+  allNotes,
+  excludeId,
+  words,
+}: {
+  text: string
+  linked: CardOfNote[]
+  allNotes: Note[]
+  excludeId: string
+  words: string[]
+}) {
+  return (
+    <>
+      {splitMentions(
+        text,
+        linked.map((l) => ({ id: l.card.id, name: l.card.name })),
+      ).map((part, i) =>
+        part.cardId ? (
+          <a key={i} className="mention" href={`#/card/${encodeURIComponent(part.cardId)}`}>
+            {part.text}
+          </a>
+        ) : (
+          tokenizeInline(part.text).map((tok, j) => {
+            const key = `${i}-${j}`
+            if (tok.kind === 'bold') {
+              return (
+                <strong key={key}>
+                  <HighlightedText text={tok.text} words={words} />
+                </strong>
+              )
+            }
+            if (tok.kind === 'italic') {
+              return (
+                <em key={key}>
+                  <HighlightedText text={tok.text} words={words} />
+                </em>
+              )
+            }
+            if (tok.kind === 'url' || tok.kind === 'mdLink') {
+              return (
+                <a
+                  key={key}
+                  className="note-inline-link"
+                  href={tok.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {tok.text}
+                </a>
+              )
+            }
+            if (tok.kind === 'noteLink') {
+              const target = resolveNoteLink(tok.target, allNotes, excludeId)
+              return target ? (
+                <a
+                  key={key}
+                  className="note-wikilink"
+                  href={`#/note/${encodeURIComponent(target.id)}`}
+                >
+                  [[{tok.target}]]
+                </a>
+              ) : (
+                <span key={key} className="note-wikilink unresolved">
+                  [[{tok.target}]]
+                </span>
+              )
+            }
+            return <HighlightedText key={key} text={tok.text} words={words} />
+          })
+        ),
+      )}
+    </>
+  )
+}
+
+function RichNoteBody({
+  note,
+  linked,
+  allNotes,
+  words,
+}: {
+  note: Note
+  linked: CardOfNote[]
+  allNotes: Note[]
+  words: string[]
+}) {
+  const blocks = parseRichBlocks(note.text)
+  const doneClass = isNoteDone(note) ? 'card-text is-done' : 'card-text'
+  if (blocks.length === 0) {
+    return <p className={doneClass}>{note.text}</p>
+  }
+  return (
+    <div className={doneClass}>
+      {blocks.map((block, idx) => {
+        if (block.kind === 'quote') {
+          return (
+            <blockquote key={idx} className="note-quote">
+              <RichInlineText
+                text={block.text}
+                linked={linked}
+                allNotes={allNotes}
+                excludeId={note.id}
+                words={words}
+              />
+            </blockquote>
+          )
+        }
+        if (block.kind === 'list') {
+          return (
+            <ul key={idx} className="note-rich-list">
+              {block.items.map((item, j) => (
+                <li key={j}>
+                  <RichInlineText
+                    text={item}
+                    linked={linked}
+                    allNotes={allNotes}
+                    excludeId={note.id}
+                    words={words}
+                  />
+                </li>
+              ))}
+            </ul>
+          )
+        }
+        return (
+          <p key={idx} className="note-rich-para">
+            <RichInlineText
+              text={block.text}
+              linked={linked}
+              allNotes={allNotes}
+              excludeId={note.id}
+              words={words}
+            />
+          </p>
+        )
+      })}
+    </div>
   )
 }
 
@@ -92,10 +267,19 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
   const [copied, setCopied] = useState(false)
   const [subtaskDraft, setSubtaskDraft] = useState('')
   const [duplicating, setDuplicating] = useState(false)
+  const [highlightActive, setHighlightActive] = useState(true)
+  const [revisions, setRevisions] = useState<NoteRevision[]>(() => getNoteRevisions(id))
+  const [linkPickerOpen, setLinkPickerOpen] = useState(false)
+  const [linkTargetId, setLinkTargetId] = useState('')
   const cards = useCards()
   const { notes: allNotes } = useNotes()
   const allTags = useMemo(() => collectAllTags(allNotes ?? []).map((t) => t.tag), [allNotes])
+  const searchWords = useMemo(
+    () => (highlightActive ? parseAdvancedQuery(feedSaved.query).include : []),
+    [highlightActive],
+  )
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const editInputRef = useRef<HTMLTextAreaElement>(null)
   const now = useNow()
 
   useEffect(() => watchNote(id, setNote, () => setNote(undefined)), [id])
@@ -254,6 +438,10 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
       return
     }
     try {
+      if (value !== current.text || nextTitle !== (current.title ?? '')) {
+        recordNoteRevision(current.id, { text: current.text, title: current.title })
+        setRevisions(getNoteRevisions(current.id))
+      }
       await updateNote(id, {
         text: value,
         title: nextTitle,
@@ -264,6 +452,34 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
         await completeNote(id, { text: value, ...buildCompletion(base, picked) })
       }
       setEditing(false)
+    } catch {
+      setError(true)
+    }
+  }
+
+  async function restoreRevision(current: Note, rev: NoteRevision) {
+    try {
+      recordNoteRevision(current.id, { text: current.text, title: current.title })
+      await updateNote(current.id, {
+        text: rev.text,
+        ...(rev.title !== undefined ? { title: rev.title } : {}),
+      })
+      setRevisions(getNoteRevisions(current.id))
+    } catch {
+      setError(true)
+    }
+  }
+
+  async function appendNoteLink(current: Note, target: Note) {
+    const label = (target.title || target.text.split(/\r?\n/, 1)[0] || '').trim().slice(0, 60)
+    if (!label) return
+    const nextText = `${current.text.trimEnd()}\n[[${label}]]`
+    setLinkPickerOpen(false)
+    setLinkTargetId('')
+    try {
+      recordNoteRevision(current.id, { text: current.text, title: current.title })
+      await updateNote(current.id, { text: nextText })
+      setRevisions(getNoteRevisions(current.id))
     } catch {
       setError(true)
     }
@@ -323,8 +539,10 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
         <label className="sr-only" htmlFor="note-draft">
           Текст записи
         </label>
+        <FormatToolbar textareaRef={editInputRef} value={draft} onChange={setDraft} />
         <MentionTextarea
           id="note-draft"
+          inputRef={editInputRef}
           cards={cards ?? []}
           tags={allTags}
           value={draft}
@@ -433,38 +651,33 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
           ))}
         </section>
       )}
-      {note.kind && note.kind !== 'note' && (
-        <span className="note-kind-badge">{NOTE_KIND_LABELS[note.kind]}</span>
+      {searchWords.length > 0 && (
+        <div className="note-search-banner" role="status">
+          <span>Подсветка поиска: {searchWords.join(' ')}</span>
+          <button
+            type="button"
+            className="note-search-clear"
+            aria-label="Скрыть подсветку"
+            onClick={() => setHighlightActive(false)}
+          >
+            ×
+          </button>
+        </div>
       )}
-      {note.title && <h2 className="note-heading">{note.title}</h2>}
-      <p className={isNoteDone(note) ? 'card-text is-done' : 'card-text'}>
-        {splitMentions(
-          note.text,
-          linked.map((l) => ({ id: l.card.id, name: l.card.name })),
-        ).map((part, i) =>
-          part.cardId ? (
-            <a key={i} className="mention" href={`#/card/${encodeURIComponent(part.cardId)}`}>
-              {part.text}
-            </a>
-          ) : (
-            splitTextUrls(part.text).map((seg, j) =>
-              seg.href ? (
-                <a
-                  key={`${i}-${j}`}
-                  className="note-inline-link"
-                  href={seg.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {seg.text}
-                </a>
-              ) : (
-                seg.text
-              ),
-            )
-          ),
+      <div className="note-badges-row">
+        {note.kind && note.kind !== 'note' && (
+          <span className="note-kind-badge">{NOTE_KIND_LABELS[note.kind]}</span>
         )}
-      </p>
+        {typeof note.archivedAt === 'number' && (
+          <span className="note-archive-badge">В архиве</span>
+        )}
+      </div>
+      {note.title && (
+        <h2 className="note-heading">
+          <HighlightedText text={note.title} words={searchWords} />
+        </h2>
+      )}
+      <RichNoteBody note={note} linked={linked} allNotes={allNotes ?? []} words={searchWords} />
 
       {isTaskLike(note) && (
         <div className="note-task-bar">
@@ -475,7 +688,7 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
           >
             {isNoteDone(note) ? '✓ Выполнено' : 'Отметить выполненной'}
           </button>
-          {isOverdueTask(note, now) && (
+          {!isNoteDone(note) && (
             <>
               <button
                 type="button"
@@ -490,6 +703,13 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
                 onClick={() => void saveTime(postponeEvent(note.event, 'tomorrow', now))}
               >
                 На завтра
+              </button>
+              <button
+                type="button"
+                className="note-tool"
+                onClick={() => void saveTime(postponeEvent(note.event, 'weekend', now))}
+              >
+                На выходные
               </button>
               <button
                 type="button"
@@ -609,6 +829,17 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
         <a className="note-tool" href={`#/calendar/${calendarDateKey(note.event)}`}>
           В календаре
         </a>
+        <button
+          type="button"
+          className="note-tool"
+          onClick={() =>
+            void (typeof note.archivedAt === 'number'
+              ? unarchiveNote(note.id)
+              : archiveNote(note.id))
+          }
+        >
+          {typeof note.archivedAt === 'number' ? 'Вернуть из архива' : 'В архив'}
+        </button>
         {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
           <button type="button" className="note-tool" onClick={() => void shareNoteText(note.text)}>
             Поделиться
@@ -672,6 +903,115 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
         </p>
       )}
       {markError && <p className="empty">Не удалось сохранить отметку</p>}
+
+      {(() => {
+        const noteList = allNotes ?? []
+        const outgoing = extractNoteLinks(note.text)
+          .map((t) => resolveNoteLink(t, noteList, note.id))
+          .filter((n): n is Note => n !== null)
+        const backlinks = findBacklinks(note, noteList)
+        const otherNotes = noteList.filter(
+          (n) => n.id !== note.id && typeof n.archivedAt !== 'number',
+        )
+        if (outgoing.length === 0 && backlinks.length === 0 && otherNotes.length === 0) return null
+        return (
+          <section className="note-related-notes" aria-label="Связанные записи">
+            <div className="note-related-head">
+              <strong>Связанные записи</strong>
+              {otherNotes.length > 0 && (
+                <button
+                  type="button"
+                  className="note-tool"
+                  onClick={() => setLinkPickerOpen((v) => !v)}
+                >
+                  + Связать запись
+                </button>
+              )}
+            </div>
+            {linkPickerOpen && otherNotes.length > 0 && (
+              <div className="note-link-picker">
+                <select
+                  className="note-tool-select"
+                  aria-label="Выбрать запись для ссылки"
+                  value={linkTargetId}
+                  onChange={(e) => setLinkTargetId(e.target.value)}
+                >
+                  <option value="">Выберите запись…</option>
+                  {otherNotes.slice(0, 60).map((cand) => (
+                    <option key={cand.id} value={cand.id}>
+                      {(cand.title || cand.text).slice(0, 64)}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="note-tool"
+                  disabled={!linkTargetId}
+                  onClick={() => {
+                    const target = otherNotes.find((n) => n.id === linkTargetId)
+                    if (target) void appendNoteLink(note, target)
+                  }}
+                >
+                  Вставить [[ссылку]]
+                </button>
+              </div>
+            )}
+            {outgoing.length > 0 && (
+              <div className="note-related-group">
+                <span className="hint">Ссылается на:</span>
+                {outgoing.map((n) => (
+                  <a
+                    key={n.id}
+                    className="note-wikilink"
+                    href={`#/note/${encodeURIComponent(n.id)}`}
+                  >
+                    {n.title || n.text.slice(0, 48)}
+                  </a>
+                ))}
+              </div>
+            )}
+            {backlinks.length > 0 && (
+              <div className="note-related-group">
+                <span className="hint">Упоминается в:</span>
+                {backlinks.map((n) => (
+                  <a
+                    key={n.id}
+                    className="note-wikilink"
+                    href={`#/note/${encodeURIComponent(n.id)}`}
+                  >
+                    {n.title || n.text.slice(0, 48)}
+                  </a>
+                ))}
+              </div>
+            )}
+          </section>
+        )
+      })()}
+
+      {revisions.length > 0 && (
+        <details className="note-history">
+          <summary>История правок · {revisions.length}</summary>
+          <ul className="note-history-list">
+            {revisions.map((rev) => (
+              <li key={rev.id} className="note-history-item">
+                <div className="note-history-meta">
+                  <span>{describeEvent(eventAt(new Date(rev.savedAt)), now)}</span>
+                  <button
+                    type="button"
+                    className="note-tool"
+                    onClick={() => void restoreRevision(note, rev)}
+                  >
+                    Восстановить
+                  </button>
+                </div>
+                <div className="conflict-quote">
+                  <DiffText text={rev.text} other={note.text} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
 
       <div className="actions">
         <a className="button primary" href={`#/complete/${encodeURIComponent(id)}`}>

@@ -20,6 +20,7 @@ const NoteCard = lazy(() => import('./NoteCard'))
 const Complete = lazy(() => import('./Complete'))
 const FullEntry = lazy(() => import('./FullEntry'))
 const Settings = lazy(() => import('./Settings'))
+const TrashScreen = lazy(() => import('./TrashScreen'))
 const DossierList = lazy(() => import('./DossierList'))
 const GraphScreen = lazy(() => import('./GraphScreen'))
 const ReviewScreen = lazy(() => import('./ReviewScreen'))
@@ -199,11 +200,14 @@ export default function App() {
       <Suspense fallback={<div className="screen-loading" aria-busy="true" />}>
         {route.name === 'feed' && <Feed />}
         {route.name === 'calendar' && <CalendarScreen initialDate={route.date} />}
-        {route.name === 'note' && <NoteCard id={route.id} onDelete={(id) => void remove(id)} />}
+        {route.name === 'note' && (
+          <NoteCard key={route.id} id={route.id} onDelete={(id) => void remove(id)} />
+        )}
         {route.name === 'complete' && <Complete id={route.id} />}
         {route.name === 'entry' && <QuickEntry />}
         {route.name === 'compose' && <FullEntry />}
         {route.name === 'settings' && <Settings />}
+        {route.name === 'trash' && <TrashScreen />}
         {route.name === 'dossier' && <DossierList />}
         {route.name === 'graph' && <GraphScreen />}
         {route.name === 'review' && <ReviewScreen />}

@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildMorningDigest,
   isFutureNote,
   isNoteDone,
   isOverdueTask,
   isTaskLike,
+  moveEventToDay,
   overdueTasks,
   postponeEvent,
   upcomingNotes,
 } from './planning'
 import { dayEvent, daySpanEvent, minuteEvent, spanEvent } from './storage'
-import type { EventTime, Note } from './storage'
+import type { Card, EventTime, Note } from './storage'
 
 let counter = 0
 const makeNote = (text: string, event: EventTime, extra: Partial<Note> = {}): Note => ({
@@ -81,5 +83,45 @@ describe('планирование и будущие задачи', () => {
     expect(
       postponeEvent(spanEvent(2026, 12, 1, 9, 0, 2026, 12, 1, 11, 30), 'tomorrow', now),
     ).toEqual(spanEvent(2026, 12, 7, 9, 0, 2026, 12, 7, 11, 30))
+    // 6 дек 2026 — воскресенье, ближайшая суббота — 12 дек 2026
+    expect(postponeEvent(dayEvent(2026, 12, 1), 'weekend', now)).toEqual(dayEvent(2026, 12, 12))
+    expect(moveEventToDay(minuteEvent(2026, 12, 1, 16, 45), 2026, 12, 20)).toEqual(
+      minuteEvent(2026, 12, 20, 16, 45),
+    )
+  })
+
+  it('формирует утренний обзор дня и исключает архивные записи', () => {
+    const morning = new Date(2026, 11, 6, 9, 0)
+    const items = [
+      makeNote('Утренняя встреча', minuteEvent(2026, 12, 6, 11, 0), { kind: 'event' }),
+      makeNote('Задача на день', dayEvent(2026, 12, 6), { kind: 'task' }),
+      makeNote('Архивная задача', dayEvent(2026, 12, 6), { kind: 'task', archivedAt: 100 }),
+      makeNote('Старая просрочка', dayEvent(2026, 12, 4), { kind: 'task' }),
+    ]
+    const cards: Card[] = [
+      {
+        id: 'c1',
+        kind: 'person',
+        name: 'Анна',
+        aliases: [],
+        description: '',
+        birthday: { month: 12, day: 6 },
+        facts: [],
+        address: '',
+        mergedInto: null,
+        createdAt: 1,
+        updatedAt: 1,
+        rev: 1,
+        deviceId: 'd',
+        deletedAt: null,
+      },
+    ]
+    const digest = buildMorningDigest(items, cards, morning)
+    expect(digest.greeting).toBe('Доброе утро')
+    expect(digest.todayEvents.map((n) => n.text)).toEqual(['Утренняя встреча'])
+    expect(digest.todayTasks.map((n) => n.text)).toEqual(['Задача на день'])
+    expect(digest.overdue.map((n) => n.text)).toEqual(['Старая просрочка'])
+    expect(digest.birthdays.map((c) => c.name)).toEqual(['Анна'])
+    expect(digest.totalCount).toBe(4)
   })
 })

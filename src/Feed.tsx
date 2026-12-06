@@ -9,10 +9,11 @@ import {
   sortFeedNotes,
   summarizeSearchResults,
 } from './feedFilters'
-import type { FeedScope, FeedSort } from './feedFilters'
+import type { FeedScope, FeedSort, PeopleFilterMode } from './feedFilters'
 import TopBar from './TopBar'
 import NoteList from './NoteList'
 import {
+  buildMorningDigest,
   isTaskLike,
   NOTE_KIND_LABELS,
   overdueTasks,
@@ -31,7 +32,19 @@ import {
   saveFilterPreset,
 } from './searchQuery'
 import type { SavedFilterPreset } from './searchQuery'
-import { describeEvent, isUnreviewed, toggleNoteDone, updateNote, yearEvent } from './storage'
+import {
+  archiveNote,
+  deleteNote,
+  describeEvent,
+  isUnreviewed,
+  linkNote,
+  markReviewed,
+  toggleNoteDone,
+  unarchiveNote,
+  unmarkReviewed,
+  updateNote,
+  yearEvent,
+} from './storage'
 import type { Card, EventTime } from './storage'
 import { collectAllTags } from './tags'
 import TimeSheet from './TimeSheet'
@@ -45,6 +58,7 @@ const SCOPE_OPTIONS: { value: FeedScope; label: string }[] = [
   { value: 'past', label: 'Прошлое' },
   { value: 'future', label: 'Будущее' },
   { value: 'tasks', label: 'Задачи' },
+  { value: 'archived', label: 'Архив' },
 ]
 
 // Кнопка фильтра с крестиком сброса
@@ -85,10 +99,15 @@ export default function Feed() {
   const [unlinkedOnly, setUnlinkedOnly] = useState(saved.unlinkedOnly)
   const [period, setPeriod] = useState(saved.period)
   const [periodOpen, setPeriodOpen] = useState(false)
-  const [chosenPerson, setPersonId] = useState(saved.personId)
+  const [chosenPeople, setPersonIds] = useState<string[]>(saved.personIds)
+  const [personMode, setPersonMode] = useState<PeopleFilterMode>(saved.personMode)
   const [chosenPlace, setPlaceId] = useState(saved.placeId)
   const [tag, setTag] = useState(saved.tag)
-  const [chooser, setChooser] = useState<'person' | 'place' | null>(null)
+  const [chooser, setChooser] = useState<'person' | 'place' | 'bulk-person' | null>(null)
+  const [selectMode, setSelectMode] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
+  const [bulkTagOpen, setBulkTagOpen] = useState(false)
+  const [bulkTagInput, setBulkTagInput] = useState('')
   const [searchFocused, setSearchFocused] = useState(false)
   const [searchHistory, setSearchHistory] = useState<string[]>(getSearchHistory)
   const [customPresets, setCustomPresets] = useState<SavedFilterPreset[]>(getSavedPresets)
@@ -97,9 +116,11 @@ export default function Feed() {
   // Если выбранную карточку удалили, фильтр по ней не действует
   const exists = (id: string | null) =>
     id && cards?.some((c) => c.id === id) !== false ? id : null
-  const personId = exists(chosenPerson)
+  const personIds = useMemo(
+    () => chosenPeople.filter((id) => cards?.some((c) => c.id === id) !== false),
+    [chosenPeople, cards],
+  )
   const placeId = exists(chosenPlace)
-  const personFeed = useCardFeed(personId)
   const placeFeed = useCardFeed(placeId)
   // Поле реагирует сразу, а список пересчитывается без задержки ввода
   const deferred = useDeferredValue(query)
@@ -107,18 +128,31 @@ export default function Feed() {
   const words = advanced.include
 
   const conflicts = useMemo(() => notes?.filter((n) => n.conflictOf) ?? [], [notes])
-  const unreviewedTotal = useMemo(() => notes?.filter(isUnreviewed).length ?? 0, [notes])
+  const unreviewedTotal = useMemo(
+    () => notes?.filter((n) => typeof n.archivedAt !== 'number' && isUnreviewed(n)).length ?? 0,
+    [notes],
+  )
   const linkedNoteIds = useMemo(() => (noteCards ? new Set(noteCards.keys()) : null), [noteCards])
   // Записи выбранных людей и мест. Пока они читаются, список не показываем, чтобы он не мигал неотфильтрованным.
   const linkedReady =
-    (personId === null || personFeed !== null) && (placeId === null || placeFeed !== null)
+    (personIds.length === 0 || noteCards !== null) && (placeId === null || placeFeed !== null)
   const linked = useMemo(
     () =>
-      [personFeed, placeFeed]
+      [placeFeed]
         .filter((feed) => feed !== null)
         .map((feed) => new Set(feed.map((e) => e.note.id))),
-    [personFeed, placeFeed],
+    [placeFeed],
   )
+  const peopleLinked = useMemo(() => {
+    if (personIds.length === 0 || !noteCards) return []
+    return personIds.map((pid) => {
+      const ids = new Set<string>()
+      for (const [noteId, entries] of noteCards.entries()) {
+        if (entries.some((e) => e.card.id === pid)) ids.add(noteId)
+      }
+      return ids
+    })
+  }, [personIds, noteCards])
   const filters = useMemo(
     () => ({
       words,
@@ -128,11 +162,26 @@ export default function Feed() {
       linkedNoteIds,
       period,
       linked,
+      peopleLinked,
+      peopleMode: personMode,
       tag,
       scope,
       now,
     }),
-    [words, advanced, unreviewed, unlinkedOnly, linkedNoteIds, period, linked, tag, scope, now],
+    [
+      words,
+      advanced,
+      unreviewed,
+      unlinkedOnly,
+      linkedNoteIds,
+      period,
+      linked,
+      peopleLinked,
+      personMode,
+      tag,
+      scope,
+      now,
+    ],
   )
   const allTags = useMemo(() => collectAllTags(notes ?? []), [notes])
   const shown = useMemo(() => {
@@ -150,6 +199,10 @@ export default function Feed() {
   const onThisDay = useMemo(() => (notes ? onThisDayNotes(notes, now) : []), [notes, now])
   const overdue = useMemo(() => (notes ? overdueTasks(notes, now) : []), [notes, now])
   const upcoming = useMemo(() => (notes ? upcomingNotes(notes, now, 7) : []), [notes, now])
+  const morningDigest = useMemo(
+    () => (notes ? buildMorningDigest(notes, cards ?? [], now) : null),
+    [notes, cards, now],
+  )
   const restoredRef = useRef(false)
 
   useEffect(() => {
@@ -174,7 +227,8 @@ export default function Feed() {
   useEffect(() => {
     const syncSaved = () => {
       setTag(saved.tag)
-      setPersonId(saved.personId)
+      setPersonIds(saved.personIds)
+      setPersonMode(saved.personMode)
       setPlaceId(saved.placeId)
     }
     window.addEventListener('secondbrain:feed-filter', syncSaved)
@@ -211,10 +265,15 @@ export default function Feed() {
     saved.period = value
     setPeriod(value)
   }
-  function changePerson(value: string | null) {
+  function changePeople(ids: string[]) {
     saved.scrollY = 0
-    saved.personId = value
-    setPersonId(value)
+    saved.personIds = ids
+    setPersonIds(ids)
+  }
+  function changePersonMode(next: PeopleFilterMode) {
+    saved.scrollY = 0
+    saved.personMode = next
+    setPersonMode(next)
   }
   function changePlace(value: string | null) {
     saved.scrollY = 0
@@ -245,7 +304,7 @@ export default function Feed() {
     unreviewed,
     unlinkedOnly,
     period !== null,
-    personId !== null,
+    personIds.length > 0,
     placeId !== null,
     tag !== null,
   ].filter(Boolean).length
@@ -257,7 +316,7 @@ export default function Feed() {
     changeUnreviewed(false)
     changeUnlinkedOnly(false)
     changePeriod(null)
-    changePerson(null)
+    changePeople([])
     changePlace(null)
     changeTag(null)
   }
@@ -270,7 +329,7 @@ export default function Feed() {
     changeUnlinkedOnly(preset.unlinkedOnly)
     changeTag(preset.tag)
     changePeriod(null)
-    changePerson(null)
+    changePeople([])
     changePlace(null)
   }
 
@@ -278,7 +337,12 @@ export default function Feed() {
     const parts = [
       query.trim(),
       tag ? `#${tag}` : '',
-      personId ? nameOf(personId, '') : '',
+      personIds.length > 0
+        ? personIds
+            .map((id) => nameOf(id, ''))
+            .filter(Boolean)
+            .join(' + ')
+        : '',
       placeId ? nameOf(placeId, '') : '',
       unlinkedOnly ? 'Без связей' : '',
       unreviewed ? 'Неразобранные' : '',
@@ -304,14 +368,75 @@ export default function Feed() {
     if (picked) window.location.hash = `#/note/${encodeURIComponent(picked.id)}`
   }
 
+  const toggleSelectNote = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  async function runBulkReview() {
+    for (const id of selectedIds) await markReviewed(id)
+    setSelectMode(false)
+    setSelectedIds(new Set())
+  }
+
+  async function runBulkArchive() {
+    for (const id of selectedIds) {
+      if (scope === 'archived') await unarchiveNote(id)
+      else await archiveNote(id)
+    }
+    setSelectMode(false)
+    setSelectedIds(new Set())
+  }
+
+  async function runBulkDelete() {
+    for (const id of selectedIds) await deleteNote(id)
+    setSelectMode(false)
+    setSelectedIds(new Set())
+  }
+
+  async function runBulkAddTag() {
+    const clean = bulkTagInput.trim().replace(/^#+/, '').toLowerCase()
+    if (!clean || !notes) return
+    const byId = new Map(notes.map((n) => [n.id, n]))
+    for (const id of selectedIds) {
+      const n = byId.get(id)
+      if (!n) continue
+      const nextTags = Array.from(new Set([...n.tagIds, clean]))
+      await updateNote(id, { tagIds: nextTags })
+    }
+    setBulkTagInput('')
+    setBulkTagOpen(false)
+  }
+
+  async function runBulkLinkCard(card: Card) {
+    for (const id of selectedIds) {
+      await linkNote(id, card.id, card.kind === 'person' ? 'with' : null)
+    }
+    setChooser(null)
+  }
+
+  const personFilterLabel =
+    personIds.length === 0
+      ? 'Человек'
+      : personIds.length === 1
+        ? nameOf(personIds[0], 'Человек')
+        : personIds.length === 2
+          ? `${nameOf(personIds[0], '')} ${personMode === 'or' ? '/' : '+'} ${nameOf(personIds[1], '')}`
+          : `Люди: ${personIds.length}`
+
   const showPlanBanners =
     notes &&
     notes.length > 0 &&
+    scope !== 'archived' &&
     !query.trim() &&
     !unreviewed &&
     !unlinkedOnly &&
     period === null &&
-    personId === null &&
+    personIds.length === 0 &&
     placeId === null &&
     tag === null
 
@@ -419,12 +544,22 @@ export default function Feed() {
               clearLabel="Сбросить период"
             />
             <Filter
-              label={nameOf(personId, 'Человек')}
-              active={personId !== null}
+              label={personFilterLabel}
+              active={personIds.length > 0}
               onOpen={() => setChooser('person')}
-              onClear={() => changePerson(null)}
-              clearLabel="Сбросить человека"
+              onClear={() => changePeople([])}
+              clearLabel="Сбросить людей"
             />
+            {personIds.length >= 2 && (
+              <button
+                type="button"
+                className="filter"
+                title="Переключить условие И / ИЛИ для выбранных людей"
+                onClick={() => changePersonMode(personMode === 'and' ? 'or' : 'and')}
+              >
+                {personMode === 'and' ? 'И' : 'ИЛИ'}
+              </button>
+            )}
             <Filter
               label={nameOf(placeId, 'Место')}
               active={placeId !== null}
@@ -503,6 +638,22 @@ export default function Feed() {
                 }`}
             </p>
             <div className="feed-tools-right">
+              <a className="count-reset" href="#/trash">
+                Корзина
+              </a>
+              {shown && shown.length > 0 && (
+                <button
+                  type="button"
+                  className={selectMode ? 'count-reset active' : 'count-reset'}
+                  onClick={() => {
+                    setSelectMode((v) => !v)
+                    setSelectedIds(new Set())
+                    setBulkTagOpen(false)
+                  }}
+                >
+                  {selectMode ? 'Отмена' : 'Выбрать'}
+                </button>
+              )}
               {notes.length > 0 && (
                 <button
                   type="button"
@@ -532,6 +683,150 @@ export default function Feed() {
             </div>
           </div>
         </>
+      )}
+
+      {selectMode && shown && (
+        <section className="bulk-bar" aria-label="Массовые действия">
+          <div className="bulk-bar-top">
+            <strong>Выбрано: {selectedIds.size}</strong>
+            <button
+              type="button"
+              className="count-reset"
+              onClick={() =>
+                setSelectedIds(
+                  selectedIds.size === shown.length ? new Set() : new Set(shown.map((n) => n.id)),
+                )
+              }
+            >
+              {selectedIds.size === shown.length ? 'Снять все' : 'Выбрать все'}
+            </button>
+          </div>
+          <div className="bulk-bar-actions">
+            <button
+              type="button"
+              className="bulk-btn"
+              disabled={selectedIds.size === 0}
+              onClick={() => void runBulkReview()}
+            >
+              Разобрано
+            </button>
+            <button
+              type="button"
+              className="bulk-btn"
+              disabled={selectedIds.size === 0}
+              onClick={() => setBulkTagOpen((v) => !v)}
+            >
+              + Тег
+            </button>
+            {cards && cards.length > 0 && (
+              <button
+                type="button"
+                className="bulk-btn"
+                disabled={selectedIds.size === 0}
+                onClick={() => setChooser('bulk-person')}
+              >
+                + Человек
+              </button>
+            )}
+            <button
+              type="button"
+              className="bulk-btn"
+              disabled={selectedIds.size === 0}
+              onClick={() => void runBulkArchive()}
+            >
+              {scope === 'archived' ? 'Из архива' : 'В архив'}
+            </button>
+            <button
+              type="button"
+              className="bulk-btn danger"
+              disabled={selectedIds.size === 0}
+              onClick={() => void runBulkDelete()}
+            >
+              Удалить
+            </button>
+          </div>
+          {bulkTagOpen && (
+            <form
+              className="bulk-tag-form"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void runBulkAddTag()
+              }}
+            >
+              <input
+                type="text"
+                className="bulk-tag-input"
+                placeholder="Имя тега (без #)"
+                value={bulkTagInput}
+                onChange={(e) => setBulkTagInput(e.target.value)}
+              />
+              <button type="submit" className="bulk-btn" disabled={!bulkTagInput.trim()}>
+                Применить
+              </button>
+            </form>
+          )}
+        </section>
+      )}
+
+      {showPlanBanners && morningDigest && morningDigest.totalCount > 0 && (
+        <details className="plan-card digest" open>
+          <summary className="plan-card-summary">
+            {morningDigest.greeting} · на сегодня {morningDigest.totalCount}
+          </summary>
+          <ul className="plan-list">
+            {morningDigest.birthdays.map((b) => (
+              <li key={b.id} className="plan-row">
+                <a className="plan-main" href={`#/card/${encodeURIComponent(b.id)}`}>
+                  <span className="plan-title">🎂 День рождения: {b.name}</span>
+                </a>
+              </li>
+            ))}
+            {morningDigest.todayTasks.map((item) => (
+              <li key={item.id} className="plan-row">
+                <button
+                  type="button"
+                  className="task-check"
+                  aria-label="Отметить выполненной"
+                  onClick={() => void toggleNoteDone(item.id)}
+                />
+                <a className="plan-main" href={`#/note/${encodeURIComponent(item.id)}`}>
+                  <span className="plan-title">{item.title || item.text}</span>
+                  <span className="plan-meta">{describeEvent(item.event, now)}</span>
+                </a>
+                <div className="plan-postpone">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void updateNote(item.id, {
+                        event: postponeEvent(item.event, 'tomorrow', now),
+                      })
+                    }
+                  >
+                    Завтра
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void updateNote(item.id, {
+                        event: postponeEvent(item.event, 'weekend', now),
+                      })
+                    }
+                  >
+                    Выходные
+                  </button>
+                </div>
+              </li>
+            ))}
+            {morningDigest.todayEvents.map((item) => (
+              <li key={item.id} className="plan-row">
+                <a className="plan-main" href={`#/note/${encodeURIComponent(item.id)}`}>
+                  <span className="plan-title">{item.title || item.text}</span>
+                  <span className="plan-meta">Событие · {describeEvent(item.event, now)}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
 
       {showPlanBanners && overdue.length > 0 && (
@@ -570,6 +865,16 @@ export default function Feed() {
                     }
                   >
                     Завтра
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void updateNote(item.id, {
+                        event: postponeEvent(item.event, 'weekend', now),
+                      })
+                    }
+                  >
+                    Выходные
                   </button>
                   <button
                     type="button"
@@ -633,7 +938,22 @@ export default function Feed() {
         </details>
       )}
 
-      {shown && <NoteList notes={shown} now={now} words={words} noteCards={noteCards} grouped />}
+      {shown && (
+        <NoteList
+          notes={shown}
+          now={now}
+          words={words}
+          noteCards={noteCards}
+          grouped={scope !== 'archived'}
+          selectMode={selectMode}
+          selectedIds={selectedIds}
+          onToggleSelect={toggleSelectNote}
+          onSwipeReview={(n) => void (isUnreviewed(n) ? markReviewed(n.id) : unmarkReviewed(n.id))}
+          onSwipeArchive={(n) =>
+            void (typeof n.archivedAt === 'number' ? unarchiveNote(n.id) : archiveNote(n.id))
+          }
+        />
+      )}
 
       {failed && <p className="empty">Не удалось прочитать записи</p>}
       {notes?.length === 0 && (
@@ -669,15 +989,45 @@ export default function Feed() {
         </p>
       )}
 
-      {chooser && cards && (
+      {chooser === 'person' && cards && (
         <CardFilterSheet
-          title={chooser === 'person' ? 'Человек' : 'Место'}
-          cards={cards.filter((c: Card) => c.kind === chooser)}
-          selectedId={chooser === 'person' ? personId : placeId}
+          title="Люди"
+          cards={cards.filter((c: Card) => c.kind === 'person')}
+          selectedIds={personIds}
+          mode={personMode}
+          onModeChange={changePersonMode}
+          onToggle={(card) => {
+            const existsInList = personIds.includes(card.id)
+            changePeople(
+              existsInList ? personIds.filter((id) => id !== card.id) : [...personIds, card.id],
+            )
+          }}
+          onClearAll={() => changePeople([])}
+          onClose={() => setChooser(null)}
+        />
+      )}
+
+      {chooser === 'place' && cards && (
+        <CardFilterSheet
+          title="Место"
+          cards={cards.filter((c: Card) => c.kind === 'place')}
+          selectedId={placeId}
           onSelect={(card) => {
-            if (chooser === 'person') changePerson(card?.id ?? null)
-            else changePlace(card?.id ?? null)
+            changePlace(card?.id ?? null)
             setChooser(null)
+          }}
+          onClose={() => setChooser(null)}
+        />
+      )}
+
+      {chooser === 'bulk-person' && cards && (
+        <CardFilterSheet
+          title="Привязать человека или место"
+          cards={cards}
+          selectedId={null}
+          onSelect={(card) => {
+            if (card) void runBulkLinkCard(card)
+            else setChooser(null)
           }}
           onClose={() => setChooser(null)}
         />

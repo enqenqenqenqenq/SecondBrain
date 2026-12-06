@@ -12,6 +12,7 @@ import {
 } from './composeTemplates'
 import type { ComposeTemplate } from './composeTemplates'
 import { ROLE_LABELS_LOWER } from './copy'
+import FormatToolbar from './FormatToolbar'
 import { buildCompletion, pruneMentions } from './mentions'
 import type { Picked } from './mentions'
 import MentionTextarea from './MentionTextarea'
@@ -285,6 +286,7 @@ export default function FullEntry() {
         <label className="field-title" htmlFor="full-text">
           Подробности
         </label>
+        <FormatToolbar textareaRef={inputRef} value={text} onChange={setText} />
         <MentionTextarea
           id="full-text"
           inputRef={inputRef}

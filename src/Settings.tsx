@@ -297,6 +297,9 @@ export default function Settings() {
               Исправить ({health.totalIssues})
             </button>
           )}
+          <a className="settings-button secondary" href="#/trash">
+            Корзина удалённых записей
+          </a>
         </div>
         {healthMsg && (
           <p className="hint" role="status">

@@ -4,9 +4,15 @@ import {
   countNotes,
   createNote,
   deleteNote,
+  emptyTrash,
   getNote,
+  listDeletedNotes,
   listNotes,
+  permanentlyDeleteNote,
   restoreNote,
+  TRASH_RETENTION_DAYS,
+  archiveNote,
+  unarchiveNote,
   updateNote,
   watchNotes,
   watchNote,
@@ -402,5 +408,45 @@ describe('выполнение и повтор задач', () => {
     expect(nextCopy.repeat).toBe('daily')
     expect(nextCopy.remindMinutes).toBe(15)
     expect(nextCopy.checklist?.[0].done).toBe(false)
+  })
+})
+
+describe('архив и корзина', () => {
+  it('переносит запись в архив и возвращает обратно с ростом rev', async () => {
+    const n = await createNote('Архивная заметка')
+    const archived = await archiveNote(n.id)
+    expect(archived?.archivedAt).toEqual(expect.any(Number))
+    expect(archived?.rev).toBe(2)
+
+    const again = await archiveNote(n.id)
+    expect(again?.rev).toBe(2)
+
+    const restored = await unarchiveNote(n.id)
+    expect(restored?.archivedAt).toBeNull()
+    expect(restored?.rev).toBe(3)
+  })
+
+  it('фильтрует корзину по сроку 30 дней и поддерживает окончательное удаление', async () => {
+    const nowSpy = vi.spyOn(Date, 'now')
+    const t0 = new Date(2026, 10, 1, 10, 0).getTime()
+    nowSpy.mockReturnValue(t0)
+    const oldNote = await createNote('Старая удалённая')
+    await deleteNote(oldNote.id)
+
+    const tFresh = t0 + (TRASH_RETENTION_DAYS - 2) * 86_400_000
+    nowSpy.mockReturnValue(tFresh)
+    const freshNote = await createNote('Недавно удалённая')
+    await deleteNote(freshNote.id)
+
+    const checkTime = t0 + (TRASH_RETENTION_DAYS + 1) * 86_400_000
+    const trash = await listDeletedNotes(checkTime)
+    expect(trash.map((n) => n.id)).toEqual([freshNote.id])
+
+    expect(await permanentlyDeleteNote(freshNote.id)).toBe(true)
+    expect(await db.notes.get(freshNote.id)).toBeUndefined()
+
+    const countCleared = await emptyTrash()
+    expect(countCleared).toBe(1)
+    expect(await db.notes.get(oldNote.id)).toBeUndefined()
   })
 })

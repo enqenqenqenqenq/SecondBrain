@@ -123,6 +123,9 @@ function buildDayData(
   return { key, dayNotes, spans, birthdays, hasOverdue, hasFuture, hasPast }
 }
 
+const isActiveForCalendar = (n: Note): boolean =>
+  n.deletedAt === null && typeof n.archivedAt !== 'number'
+
 // Построение сетки месяца (понедельник — первый день недели) с событиями, полосками и днями рождения
 export function buildMonthGrid(
   year: number,
@@ -137,7 +140,7 @@ export function buildMonthGrid(
   const lastDay = new Date(year, month, 0).getDate()
   const totalCells = offsetDays + lastDay <= 35 ? 35 : 42
 
-  const exactNotes = notes.filter((n) => n.deletedAt === null && isExactForDay(n.event))
+  const exactNotes = notes.filter((n) => isActiveForCalendar(n) && isExactForDay(n.event))
   const peopleWithBday = cards.filter(
     (c) => c.deletedAt === null && c.kind === 'person' && c.birthday !== null,
   )
@@ -172,7 +175,7 @@ export function buildMonthGrid(
 export function approximateEventsForMonth(year: number, month: number, notes: Note[]): Note[] {
   const target = monthEvent(year, month)
   return notes
-    .filter((n) => n.deletedAt === null && !isExactForDay(n.event) && overlaps(n.event, target))
+    .filter((n) => isActiveForCalendar(n) && !isExactForDay(n.event) && overlaps(n.event, target))
     .sort((a, b) => a.createdAt - b.createdAt)
 }
 
@@ -194,7 +197,7 @@ export function buildAgenda(
   pastDays = 14,
   futureDays = 30,
 ): AgendaDay[] {
-  const exactNotes = notes.filter((n) => n.deletedAt === null && isExactForDay(n.event))
+  const exactNotes = notes.filter((n) => isActiveForCalendar(n) && isExactForDay(n.event))
   const peopleWithBday = cards.filter(
     (c) => c.deletedAt === null && c.kind === 'person' && c.birthday !== null,
   )
@@ -268,4 +271,149 @@ export function summarizeMonth(grid: CalendarDayCell[], approxCount: number): Mo
     busyDays,
     approxCount,
   }
+}
+
+export interface CalendarWeekTimedItem {
+  note: Note
+  hour: number
+  minute: number
+}
+
+export interface CalendarWeekDay {
+  key: string
+  year: number
+  month: number
+  day: number
+  weekdayIndex: number
+  isToday: boolean
+  allDay: Note[]
+  timed: CalendarWeekTimedItem[]
+  birthdays: Card[]
+}
+
+export function startOfIsoWeek(year: number, month: number, day: number): Date {
+  const date = new Date(year, month - 1, day)
+  const isoWeekday = date.getDay() || 7
+  return new Date(year, month - 1, day - (isoWeekday - 1))
+}
+
+function timedStartOnDay(note: Note, dayKey: string): { hour: number; minute: number } | null {
+  if (note.event.precision === 'minute') {
+    const [hh, mm] = note.event.from.slice(11, 16).split(':').map(Number)
+    if (Number.isInteger(hh) && Number.isInteger(mm)) return { hour: hh, minute: mm }
+  }
+  if (
+    note.event.precision === 'span' &&
+    note.event.from.slice(0, 10) === dayKey &&
+    note.event.to.slice(0, 10) === dayKey &&
+    note.event.from.slice(11, 16) !== '00:00'
+  ) {
+    const [hh, mm] = note.event.from.slice(11, 16).split(':').map(Number)
+    if (Number.isInteger(hh) && Number.isInteger(mm)) return { hour: hh, minute: mm }
+  }
+  return null
+}
+
+// Сетка недели (Пн–Вс) с разделением на «весь день» и почасовую шкалу
+export function buildWeekGrid(
+  anchorYear: number,
+  anchorMonth: number,
+  anchorDay: number,
+  notes: Note[],
+  cards: Card[],
+  now: Date,
+): CalendarWeekDay[] {
+  const monday = startOfIsoWeek(anchorYear, anchorMonth, anchorDay)
+  const exactNotes = notes.filter((n) => isActiveForCalendar(n) && isExactForDay(n.event))
+  const peopleWithBday = cards.filter(
+    (c) => c.deletedAt === null && c.kind === 'person' && c.birthday !== null,
+  )
+  const todayKey = toDateKey(now.getFullYear(), now.getMonth() + 1, now.getDate())
+
+  const days: CalendarWeekDay[] = []
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i)
+    const cy = d.getFullYear()
+    const cm = d.getMonth() + 1
+    const cd = d.getDate()
+    const data = buildDayData(cy, cm, cd, exactNotes, peopleWithBday, now, todayKey)
+    const allDay: Note[] = []
+    const timed: CalendarWeekTimedItem[] = []
+    for (const n of data.dayNotes) {
+      const hm = timedStartOnDay(n, data.key)
+      if (hm) timed.push({ note: n, ...hm })
+      else allDay.push(n)
+    }
+    timed.sort((a, b) => a.hour * 60 + a.minute - (b.hour * 60 + b.minute))
+    days.push({
+      key: data.key,
+      year: cy,
+      month: cm,
+      day: cd,
+      weekdayIndex: i,
+      isToday: data.key === todayKey,
+      allDay,
+      timed,
+      birthdays: data.birthdays,
+    })
+  }
+  return days
+}
+
+export interface YearMonthDay {
+  key: string
+  day: number
+  count: number
+  heat: 0 | 1 | 2 | 3
+  isToday: boolean
+}
+
+export interface YearMonthSummary {
+  month: number
+  firstOffset: number
+  days: YearMonthDay[]
+  totalCount: number
+}
+
+// Тепловая карта активности по всем 12 месяцам года
+export function buildYearHeatmap(
+  year: number,
+  notes: Note[],
+  cards: Card[],
+  now: Date,
+): YearMonthSummary[] {
+  const exactNotes = notes.filter((n) => isActiveForCalendar(n) && isExactForDay(n.event))
+  const peopleWithBday = cards.filter(
+    (c) => c.deletedAt === null && c.kind === 'person' && c.birthday !== null,
+  )
+  const todayKey = toDateKey(now.getFullYear(), now.getMonth() + 1, now.getDate())
+
+  const months: YearMonthSummary[] = []
+  for (let month = 1; month <= 12; month++) {
+    const firstIso = new Date(year, month - 1, 1).getDay() || 7
+    const lastDay = new Date(year, month, 0).getDate()
+    const days: YearMonthDay[] = []
+    let totalCount = 0
+    for (let day = 1; day <= lastDay; day++) {
+      const key = toDateKey(year, month, day)
+      const dayEv = dayEvent(year, month, day)
+      let count = 0
+      for (const note of exactNotes) {
+        if (overlaps(note.event, dayEv)) count++
+      }
+      for (const p of peopleWithBday) {
+        if (p.birthday && matchesBirthdayOnDay(p.birthday, year, month, day)) count++
+      }
+      totalCount += count
+      days.push({
+        key,
+        day,
+        count,
+        heat: heatLevel(count),
+        isToday: key === todayKey,
+      })
+    }
+    months.push({ month, firstOffset: firstIso - 1, days, totalCount })
+  }
+  return months
 }

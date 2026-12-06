@@ -6,8 +6,9 @@ import { formatMinute, isUnreviewed } from './storage'
 import type { EventTime, Note } from './storage'
 import { noteTags } from './tags'
 
-export type FeedScope = 'all' | 'past' | 'future' | 'tasks'
+export type FeedScope = 'all' | 'past' | 'future' | 'tasks' | 'archived'
 export type FeedSort = 'newest' | 'oldest' | 'updated' | 'priority'
+export type PeopleFilterMode = 'and' | 'or'
 
 // Поиск, фильтры и скролл ленты помнятся, пока приложение открыто
 export const feedSaved: {
@@ -17,7 +18,8 @@ export const feedSaved: {
   unreviewed: boolean
   unlinkedOnly: boolean
   period: EventTime | null
-  personId: string | null
+  personIds: string[]
+  personMode: PeopleFilterMode
   placeId: string | null
   tag: string | null
   scrollY: number
@@ -28,7 +30,8 @@ export const feedSaved: {
   unreviewed: false,
   unlinkedOnly: false,
   period: null,
-  personId: null,
+  personIds: [],
+  personMode: 'and',
   placeId: null,
   tag: null,
   scrollY: 0,
@@ -44,7 +47,7 @@ export function openFeedWithTag(tag: string) {
 }
 
 export function openFeedWithCard(card: { id: string; kind: 'person' | 'place' }) {
-  if (card.kind === 'person') feedSaved.personId = card.id
+  if (card.kind === 'person') feedSaved.personIds = [card.id]
   else feedSaved.placeId = card.id
   feedSaved.scrollY = 0
   if (typeof window !== 'undefined') {
@@ -62,6 +65,8 @@ export interface FeedFilters {
   period: EventTime | null // только записи, чьё время пересекается с периодом
   // Записи выбранных людей и мест: по набору номеров на каждую выбранную карточку. Запись должна быть в каждом.
   linked: ReadonlySet<string>[]
+  peopleLinked?: ReadonlySet<string>[]
+  peopleMode?: PeopleFilterMode
   tag?: string | null
   scope?: FeedScope
   now?: Date
@@ -84,12 +89,16 @@ export function hasFilters(filters: FeedFilters): boolean {
     Boolean(filters.unlinkedOnly) ||
     filters.period !== null ||
     filters.linked.length > 0 ||
+    Boolean(filters.peopleLinked && filters.peopleLinked.length > 0) ||
     Boolean(filters.tag) ||
     (filters.scope !== undefined && filters.scope !== 'all')
   )
 }
 
 function matchesScope(note: Note, scope: FeedScope | undefined, nowStamp: string): boolean {
+  const archived = typeof note.archivedAt === 'number'
+  if (scope === 'archived') return archived
+  if (archived) return false
   if (!scope || scope === 'all') return true
   if (scope === 'tasks') return isTaskLike(note)
   if (scope === 'future') return note.event.to > nowStamp
@@ -103,7 +112,7 @@ export function filterNotes(
   filters: FeedFilters,
   foldedTextOf: (note: Note) => string,
 ): Note[] {
-  if (!hasFilters(filters)) return notes
+  if (!hasFilters(filters) && !notes.some((n) => typeof n.archivedAt === 'number')) return notes
   const {
     words,
     advanced,
@@ -112,6 +121,8 @@ export function filterNotes(
     linkedNoteIds,
     period,
     linked,
+    peopleLinked,
+    peopleMode,
     tag,
     scope,
     now,
@@ -125,6 +136,11 @@ export function filterNotes(
       (!tag || noteTags(note).includes(tag)) &&
       (!period || overlaps(note.event, period)) &&
       linked.every((ids) => ids.has(note.id)) &&
+      (!peopleLinked ||
+        peopleLinked.length === 0 ||
+        (peopleMode === 'or'
+          ? peopleLinked.some((ids) => ids.has(note.id))
+          : peopleLinked.every((ids) => ids.has(note.id)))) &&
       (advanced
         ? matchesAdvancedQuery(note, foldedTextOf(note), advanced)
         : words.length === 0 || matches(foldedTextOf(note), words)),
@@ -172,7 +188,7 @@ export function onThisDayNotes(notes: Note[], now: Date): Note[] {
   const yearNow = now.getFullYear()
   return notes
     .filter((n) => {
-      if (n.deletedAt !== null) return false
+      if (n.deletedAt !== null || typeof n.archivedAt === 'number') return false
       const m = /^(\d{4})-\d{2}-\d{2}/.exec(n.event.from)
       if (!m) return false
       const y = Number(m[1])
@@ -182,7 +198,7 @@ export function onThisDayNotes(notes: Note[], now: Date): Note[] {
 }
 
 export function pickRandomNote(notes: Note[], rng = Math.random): Note | null {
-  const live = notes.filter((n) => n.deletedAt === null)
+  const live = notes.filter((n) => n.deletedAt === null && typeof n.archivedAt !== 'number')
   if (live.length === 0) return null
   return live[Math.floor(rng() * live.length)] ?? live[0]
 }
