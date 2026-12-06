@@ -46,10 +46,12 @@ const KINDS: NoteKind[] = ['note', 'event', 'task', 'agreement']
 const nextRole = (role: LinkRole | null): LinkRole | null =>
   role === 'with' ? 'mentioned' : role === 'mentioned' ? null : 'with'
 
-export default function FullEntry() {
+export default function FullEntry({ initialKind }: { initialKind?: NoteKind } = {}) {
   const [initial] = useState(() => takeComposePrefill())
   const [savedDraft] = useState(() => (initial ? null : readComposeDraft()))
-  const [kind, setKind] = useState<NoteKind>(initial?.kind ?? savedDraft?.kind ?? 'note')
+  const [kind, setKind] = useState<NoteKind>(
+    initial?.kind ?? initialKind ?? savedDraft?.kind ?? 'note',
+  )
   const [title, setTitle] = useState(initial?.title ?? savedDraft?.title ?? '')
   const [text, setText] = useState(initial?.text ?? savedDraft?.text ?? '')
   const [picked, setPicked] = useState<Picked[]>(initial?.picked ?? [])

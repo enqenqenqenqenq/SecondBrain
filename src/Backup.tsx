@@ -260,8 +260,7 @@ export default function Backup() {
         onChange={(e) => void onPick(e)}
       />
       <p className="hint">
-        Пакет <code>.sbrain</code> шифруется паролем и безопасен для пересылки. Обычный JSON и текст
-        не зашифрованы.
+        Пакет <code>.sbrain</code> зашифрован паролем — его безопасно пересылать.
       </p>
       <div role="status" aria-live="polite">
         {message && (

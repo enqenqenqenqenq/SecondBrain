@@ -4,4 +4,13 @@
     <string name="title_activity_main">SecondBrain</string>
     <string name="package_name">app.secondbrain.notes</string>
     <string name="custom_url_scheme">app.secondbrain.notes</string>
+    <string name="shortcut_note_short">Заметка</string>
+    <string name="shortcut_note_long">Новая заметка</string>
+    <string name="shortcut_task_short">Задача</string>
+    <string name="shortcut_task_long">Новая задача</string>
+    <string name="shortcut_review_short">Разбор</string>
+    <string name="shortcut_review_long">Разбор дня</string>
+    <string name="widget_description">Быстрый ввод заметки или задачи в SecondBrain</string>
+    <string name="widget_new_note">+ Запись</string>
+    <string name="widget_new_task">+ Задача</string>
 </resources>

@@ -29,13 +29,27 @@ export default defineConfig({
             url: 'url',
           },
         },
-        // Быстрый запуск: при долгом нажатии на значок приложения предлагается «Новая запись»
+        // Быстрый запуск: при долгом нажатии на значок приложения предлагаются частые действия
         shortcuts: [
           {
             name: 'Новая запись',
             short_name: 'Запись',
-            description: 'Сразу открыть поле для быстрой записи',
+            description: 'Сразу открыть поле для быстрой заметки',
             url: './#/',
+            icons: [{ src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+          },
+          {
+            name: 'Новая задача',
+            short_name: 'Задача',
+            description: 'Создать задачу со сроком и напоминанием',
+            url: './#/compose?kind=task',
+            icons: [{ src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+          },
+          {
+            name: 'Разбор дня',
+            short_name: 'Разбор',
+            description: 'Открыть вечерний разбор и неразобранные заметки',
+            url: './#/review',
             icons: [{ src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
           },
         ],

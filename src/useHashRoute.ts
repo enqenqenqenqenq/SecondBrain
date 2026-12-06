@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
+import type { NoteKind } from './storage'
 
 export type Route =
   | { name: 'entry' }
-  | { name: 'compose' }
+  | { name: 'compose'; initialKind?: NoteKind }
   | { name: 'feed' }
   | { name: 'calendar'; date?: string }
   | { name: 'note'; id: string }
@@ -18,6 +19,8 @@ export type Route =
 const read = (): Route => {
   const hash = window.location.hash
   if (hash === '#/compose') return { name: 'compose' }
+  const composeMatch = /^#\/compose\?kind=(note|event|task|agreement)$/.exec(hash)
+  if (composeMatch) return { name: 'compose', initialKind: composeMatch[1] as NoteKind }
   if (hash === '#/feed') return { name: 'feed' }
   if (hash === '#/calendar') return { name: 'calendar' }
   const calDay = /^#\/calendar\/(\d{4}-\d{2}-\d{2})$/.exec(hash)

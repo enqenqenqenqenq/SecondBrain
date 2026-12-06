@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  disableBiometric,
+  isBiometricEnabled,
+  isBiometricSupported,
+  registerBiometric,
+} from './biometrics'
+import {
   AUTO_LOCK_OPTIONS,
   changePin,
   clearUnlocked,
@@ -24,6 +30,9 @@ export default function LockSection() {
   const [current, setCurrent] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [bioSupported, setBioSupported] = useState(false)
+  const [bioEnabled, setBioEnabled] = useState(() => isBiometricEnabled())
+  const [bioMsg, setBioMsg] = useState('')
   const ref = useRef<HTMLDialogElement>(null)
 
   useEffect(() => {
@@ -31,6 +40,9 @@ export default function LockSection() {
     void isLockOn()
       .then((value) => alive && setOn(value))
       .catch(() => alive && setOn(false))
+    void isBiometricSupported()
+      .then((supported) => alive && setBioSupported(supported))
+      .catch(() => alive && setBioSupported(false))
     return () => {
       alive = false
     }
@@ -105,6 +117,8 @@ export default function LockSection() {
         return
       }
       setOn(false)
+      setBioEnabled(false)
+      setBioMsg('')
       close()
     } catch {
       setError('Не удалось выключить защиту')
@@ -135,10 +149,7 @@ export default function LockSection() {
           >
             Включить защиту входа
           </button>
-          <p className="hint">
-            Приложение будет спрашивать код при запуске. Это замок на экран: записи в браузере при
-            этом не шифруются, а при синхронизации шифруются паролем хранилища.
-          </p>
+          <p className="hint">Приложение будет спрашивать код при входе.</p>
         </>
       )}
 
@@ -176,6 +187,39 @@ export default function LockSection() {
               Выключить защиту
             </button>
           </div>
+
+          {bioSupported && (
+            <div className="settings-buttons" style={{ marginTop: 8 }}>
+              <button
+                type="button"
+                className="settings-button secondary"
+                disabled={busy}
+                onClick={() => {
+                  setBioMsg('')
+                  if (bioEnabled) {
+                    disableBiometric()
+                    setBioEnabled(false)
+                    setBioMsg('Вход по отпечатку отключён')
+                    return
+                  }
+                  setBusy(true)
+                  void registerBiometric()
+                    .then((ok) => {
+                      setBioEnabled(ok)
+                      setBioMsg(
+                        ok
+                          ? 'Вход по отпечатку включён'
+                          : 'Не удалось подключить отпечаток на этом устройстве',
+                      )
+                    })
+                    .finally(() => setBusy(false))
+                }}
+              >
+                {bioEnabled ? 'Отключить вход по отпечатку' : 'Включить вход по отпечатку'}
+              </button>
+            </div>
+          )}
+          {bioMsg && <p className="hint">{bioMsg}</p>}
 
           <label className="field-label" htmlFor="lock-autolock">
             Автоблокировка

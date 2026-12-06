@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import CardFilterSheet from './CardFilterSheet'
-import { EMPTY_COPY, SCREEN_TITLES } from './copy'
+import { EMPTY_COPY, SCREEN_TITLES, SORT_COPY, TOOLTIPS } from './copy'
 import EmptyState from './EmptyState'
 import ScreenSkeleton from './ScreenSkeleton'
 import {
@@ -495,7 +495,8 @@ export default function Feed() {
             if (e.key === 'Escape') changeQuery('')
             else if (e.key === 'Enter' && query.trim()) setSearchHistory(pushSearchHistory(query))
           }}
-          placeholder="Поиск (-слово, #тег, тип:задача, статус:открыто)"
+          placeholder="Поиск по записям"
+          title={TOOLTIPS.search}
           aria-label="Поиск по записям"
           enterKeyHint="search"
           autoComplete="off"
@@ -698,10 +699,10 @@ export default function Feed() {
                 value={sort}
                 onChange={(e) => changeSort(e.target.value as FeedSort)}
               >
-                <option value="newest">Сначала новые</option>
-                <option value="oldest">Сначала старые</option>
-                <option value="updated">По изменению</option>
-                <option value="priority">По важности и сроку</option>
+                <option value="newest">{SORT_COPY.feed.newest}</option>
+                <option value="oldest">{SORT_COPY.feed.oldest}</option>
+                <option value="updated">{SORT_COPY.feed.updated}</option>
+                <option value="priority">{SORT_COPY.feed.priority}</option>
               </select>
               {activeCount >= 2 && (
                 <button type="button" className="count-reset" onClick={resetAllFilters}>

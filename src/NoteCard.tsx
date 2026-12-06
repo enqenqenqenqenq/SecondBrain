@@ -3,7 +3,7 @@ import type { MouseEvent } from 'react'
 import CardPicker from './CardPicker'
 import type { Picked } from './CardPicker'
 import { calendarDateKey } from './calendarLogic'
-import { ROLE_LABELS_LOWER } from './copy'
+import { CONFIRM_COPY, ROLE_LABELS_LOWER } from './copy'
 import { combineConflictTexts, diffWords } from './diffWords'
 import { feedSaved, openFeedWithTag } from './feedFilters'
 import FormatToolbar from './FormatToolbar'
@@ -1106,8 +1106,8 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
       )}
 
       <dialog ref={dialogRef} className="confirm" aria-labelledby="confirm-title">
-        <h2 id="confirm-title">Удалить запись?</h2>
-        <p>Её можно будет вернуть сразу после удаления.</p>
+        <h2 id="confirm-title">{CONFIRM_COPY.deleteNoteTitle}</h2>
+        <p>{CONFIRM_COPY.deleteNoteBody}</p>
         <div className="confirm-actions">
           <button type="button" onClick={() => dialogRef.current?.close()}>
             Отмена
@@ -1120,7 +1120,7 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
               onDelete(id)
             }}
           >
-            Удалить
+            {CONFIRM_COPY.deleteNoteAction}
           </button>
         </div>
       </dialog>

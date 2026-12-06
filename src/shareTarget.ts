@@ -26,3 +26,24 @@ export function consumeBrowserShareTarget(): string | null {
   }
   return shared
 }
+
+const SHORTCUT_HASH_BY_TAB: Record<string, string> = {
+  entry: '#/',
+  task: '#/compose?kind=task',
+  review: '#/review',
+  feed: '#/feed',
+  calendar: '#/calendar',
+}
+
+// Преобразует глубокую ссылку из ярлыка/виджета Android (app.secondbrain.notes://open?tab=...) в hash-маршрут
+export function resolveShortcutDeepLink(url: string): string | null {
+  if (!url) return null
+  try {
+    const parsed = new URL(url)
+    if (parsed.protocol !== 'app.secondbrain.notes:') return null
+    const tab = parsed.searchParams.get('tab') ?? ''
+    return SHORTCUT_HASH_BY_TAB[tab] ?? null
+  } catch {
+    return null
+  }
+}

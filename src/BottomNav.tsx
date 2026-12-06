@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { TOOLTIPS } from './copy'
 import { readPreferences } from './preferences'
 import { isUnreviewed } from './storage'
 import { useNotes } from './useNotes'
@@ -109,7 +110,12 @@ export default function BottomNav({ route }: { route: Route }) {
     <nav className="nav" aria-label="Разделы">
       <div className="nav-brand">SecondBrain</div>
       {visibleTabs.map((item) => (
-        <a key={item.route} href={item.href} aria-current={item.route === tab ? 'page' : undefined}>
+        <a
+          key={item.route}
+          href={item.href}
+          title={TOOLTIPS.nav[item.route]}
+          aria-current={item.route === tab ? 'page' : undefined}
+        >
           <span className="nav-icon-wrap">
             <TabIcon route={item.route} />
             {item.route === 'review' && unreviewed > 0 && (

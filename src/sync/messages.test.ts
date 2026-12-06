@@ -6,6 +6,7 @@ import {
   STRENGTH,
   describeError,
   lastAtText,
+  popoverStatusText,
   statusText,
   visualLabel,
   visualState,
@@ -71,6 +72,15 @@ describe('тексты состояния', () => {
   it('оценка пароля имеет текст для каждого уровня', () => {
     expect(Object.keys(STRENGTH).sort()).toEqual(['good', 'normal', 'short', 'weak'])
     expect(STRENGTH.short).toContain('10')
+  })
+
+  it('человечные статусы для поповера учитывают очередь правок', () => {
+    expect(popoverStatusText({ kind: 'idle' }, 0)).toBe('Всё на месте')
+    expect(popoverStatusText({ kind: 'idle' }, 3)).toBe('Всё на месте · в очереди 3 правки')
+    expect(popoverStatusText({ kind: 'syncing' }, 0)).toBe('Обновляем…')
+    expect(popoverStatusText({ kind: 'offline' }, 3)).toBe('Ждёт сети — 3 правки')
+    expect(popoverStatusText({ kind: 'offline' }, 0)).toContain('Ждёт сети')
+    expect(popoverStatusText({ kind: 'off' }, 0)).toBe('Синхронизация выключена')
   })
 })
 

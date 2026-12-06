@@ -9,3 +9,36 @@ export function plural(n: number, forms: [string, string, string]): string {
 }
 
 export const withUnit = (n: number, forms: [string, string, string]) => `${n} ${plural(n, forms)}`
+
+export const UNITS: Record<
+  'notes' | 'cards' | 'links' | 'days' | 'years' | 'edits' | 'tasks' | 'minutes' | 'seconds',
+  [string, string, string]
+> = {
+  notes: ['запись', 'записи', 'записей'],
+  cards: ['карточка', 'карточки', 'карточек'],
+  links: ['связь', 'связи', 'связей'],
+  days: ['день', 'дня', 'дней'],
+  years: ['год', 'года', 'лет'],
+  edits: ['правка', 'правки', 'правок'],
+  tasks: ['задача', 'задачи', 'задач'],
+  minutes: ['минута', 'минуты', 'минут'],
+  seconds: ['секунда', 'секунды', 'секунд'],
+}
+
+// Согласованная фраза остатка: «осталась 1 запись», «осталось 2 записи», «осталось 11 записей»
+export function remaining(
+  n: number,
+  forms: [string, string, string],
+  gender: 'f' | 'm' | 'n' = 'f',
+): string {
+  const abs = Math.abs(n)
+  const isSingular = abs % 10 === 1 && abs % 100 !== 11
+  const verb = !isSingular
+    ? 'осталось'
+    : gender === 'f'
+      ? 'осталась'
+      : gender === 'm'
+        ? 'остался'
+        : 'осталось'
+  return `${verb} ${withUnit(n, forms)}`
+}

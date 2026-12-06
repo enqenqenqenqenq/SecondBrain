@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { EMPTY_COPY, SCREEN_TITLES } from './copy'
+import { EMPTY_COPY, SCREEN_TITLES, timeOfDayGreeting } from './copy'
 import { onThisDayNotes } from './feedFilters'
 import NoteList from './NoteList'
 import { postponeEvent, upcomingNotes } from './planning'
@@ -9,7 +9,7 @@ import { dayEvent, describeEvent, updateNote } from './storage'
 import { useNoteCards } from './useCards'
 import { useNotes } from './useNotes'
 import { useNow } from './useNow'
-import { withUnit } from './plural'
+import { remaining, UNITS, withUnit } from './plural'
 import './ReviewScreen.css'
 
 const NOTES: [string, string, string] = ['запись', 'записи', 'записей']
@@ -42,7 +42,7 @@ export default function Review() {
       for (const task of unfinished) {
         await updateNote(task.id, { event: postponeEvent(task.event, 'tomorrow', now) })
       }
-      setRolloverMsg(`Перенесено на завтра: ${unfinished.length}.`)
+      setRolloverMsg(`Перенесено на завтра: ${withUnit(unfinished.length, UNITS.tasks)}.`)
     } catch {
       setRolloverMsg('Не удалось перенести часть задач.')
     } finally {
@@ -58,6 +58,7 @@ export default function Review() {
   return (
     <main className="review">
       <TopBar title={SCREEN_TITLES.review} />
+      {dayOffset === 0 && <p className="review-greeting">{timeOfDayGreeting(now, 'review')}</p>}
       <div className="review-day-nav">
         <button
           type="button"
@@ -110,7 +111,9 @@ export default function Review() {
 
           {dayOffset === 0 && unfinished.length > 0 && (
             <div className="review-rollover">
-              <p className="hint">Невыполненных задач на сегодня: {unfinished.length}</p>
+              <p className="hint">
+                Невыполненных на сегодня: {withUnit(unfinished.length, UNITS.tasks)}
+              </p>
               <button
                 type="button"
                 className="review-rollover-btn"
@@ -130,8 +133,8 @@ export default function Review() {
           {next && (
             <a className="review-start" href={`#/complete/${encodeURIComponent(next.id)}`}>
               {review.unreviewed.length === 1
-                ? 'Разобрать запись'
-                : `Разобрать ${review.unreviewed.length} за день`}
+                ? 'Разобрать 1 запись'
+                : `Разобрать (${remaining(review.unreviewed.length, UNITS.notes)})`}
             </a>
           )}
 
@@ -140,7 +143,7 @@ export default function Review() {
               className="review-start secondary-cta"
               href={`#/complete/${encodeURIComponent(oldestPending.id)}`}
             >
-              Все неразобранные (с прошлыми днями): {allPending.length}
+              Все неразобранные: {withUnit(allPending.length, UNITS.notes)}
             </a>
           )}
 
@@ -151,10 +154,7 @@ export default function Review() {
           )}
 
           {review.unreviewed.length > 0 && (
-            <p className="hint">
-              У этих записей не хватает людей, мест или точного времени. Разбор добавляет их, и
-              запись перестаёт висеть в списке неразобранных.
-            </p>
+            <p className="hint">Уточните людей, места или дату, чтобы заметка не потерялась.</p>
           )}
 
           <h2 className="review-title">

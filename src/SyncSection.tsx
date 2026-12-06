@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { CONFIRM_COPY } from './copy'
 import { passwordStrength } from './crypto/vault'
 import { download } from './download'
 import { backupFileName } from './backupText'
@@ -591,11 +592,8 @@ export default function SyncSection() {
       >
         {dialog === 'disconnect' ? (
           <>
-            <h2 id="sync-dialog-title">Отключить синхронизацию?</h2>
-            <p>
-              Данные на этом устройстве и файлы на Диске останутся. Новые записи перестанут уходить
-              на Диск.
-            </p>
+            <h2 id="sync-dialog-title">{CONFIRM_COPY.disconnectTitle}</h2>
+            <p>{CONFIRM_COPY.disconnectBody}</p>
             <div className="confirm-actions">
               <button type="button" onClick={close}>
                 Отмена
@@ -605,7 +603,7 @@ export default function SyncSection() {
                 className="danger-text"
                 onClick={() => void run(() => sync.disconnect(), close)}
               >
-                Отключить
+                {CONFIRM_COPY.disconnectAction}
               </button>
             </div>
           </>

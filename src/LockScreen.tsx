@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useState } from 'react'
+import { isBiometricEnabled, verifyBiometric } from './biometrics'
+import { LOCK_COPY } from './copy'
 import { getPinLockout, markUnlocked, recordPinFailure, resetPinFailures, verifyPin } from './lock'
 import './LockScreen.css'
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Очистить', '0', '⌫'] as const
 const MAX_PIN = 12
 
-// Экран входа: приложение открывается только после верного кода. Пока код не введён,
-// ни один раздел не показывается, поэтому данные не мелькнут на экране.
+// Экран входа: приложение открывается только после верного кода или подтверждения биометрии.
 export default function LockScreen({ onUnlock }: { onUnlock: () => void }) {
   const [pin, setPin] = useState('')
-  const [error, setError] = useState(false)
+  const [errorMsg, setErrorMsg] = useState('')
   const [busy, setBusy] = useState(false)
   const [cooldown, setCooldown] = useState(() => getPinLockout().remainingSec)
+  const bioEnabled = isBiometricEnabled()
 
   useEffect(() => {
     if (cooldown <= 0) return
@@ -25,13 +27,13 @@ export default function LockScreen({ onUnlock }: { onUnlock: () => void }) {
   const submit = useCallback(async () => {
     if (busy || cooldown > 0 || pin.length < 4) return
     setBusy(true)
-    setError(false)
+    setErrorMsg('')
     const ok = await verifyPin(pin)
     setBusy(false)
     if (!ok) {
       const lockout = recordPinFailure()
       setCooldown(lockout.remainingSec)
-      setError(true)
+      setErrorMsg(LOCK_COPY.wrongPin)
       setPin('')
       return
     }
@@ -40,10 +42,25 @@ export default function LockScreen({ onUnlock }: { onUnlock: () => void }) {
     onUnlock()
   }, [busy, cooldown, onUnlock, pin])
 
+  const unlockWithBiometrics = useCallback(async () => {
+    if (busy || !bioEnabled) return
+    setBusy(true)
+    setErrorMsg('')
+    const ok = await verifyBiometric()
+    setBusy(false)
+    if (!ok) {
+      setErrorMsg(LOCK_COPY.biometricFailed)
+      return
+    }
+    resetPinFailures()
+    markUnlocked()
+    onUnlock()
+  }, [bioEnabled, busy, onUnlock])
+
   const pushDigit = useCallback(
     (digit: string) => {
       if (cooldown > 0) return
-      setError(false)
+      setErrorMsg('')
       setPin((prev) => (prev.length >= MAX_PIN ? prev : prev + digit))
     },
     [cooldown],
@@ -51,7 +68,7 @@ export default function LockScreen({ onUnlock }: { onUnlock: () => void }) {
 
   const backspace = useCallback(() => {
     if (cooldown > 0) return
-    setError(false)
+    setErrorMsg('')
     setPin((prev) => prev.slice(0, -1))
   }, [cooldown])
 
@@ -77,8 +94,8 @@ export default function LockScreen({ onUnlock }: { onUnlock: () => void }) {
 
   return (
     <main className="lock">
-      <h1 className="lock-title">Вход</h1>
-      <p className="lock-hint">Введите код, чтобы открыть записи</p>
+      <h1 className="lock-title">{LOCK_COPY.title}</h1>
+      <p className="lock-hint">{LOCK_COPY.hint}</p>
 
       <div className="pin-dots" aria-label={`Введено цифр: ${pin.length}`}>
         {Array.from({ length: dotsCount }, (_, i) => (
@@ -88,12 +105,12 @@ export default function LockScreen({ onUnlock }: { onUnlock: () => void }) {
 
       {cooldown > 0 ? (
         <p className="lock-error" role="alert">
-          Слишком много попыток. Повторите через {cooldown} сек.
+          Слишком много попыток. Повторите через {cooldown} с.
         </p>
       ) : (
-        error && (
+        errorMsg && (
           <p className="lock-error" role="alert">
-            Код не подошёл
+            {errorMsg}
           </p>
         )
       )}
@@ -108,7 +125,7 @@ export default function LockScreen({ onUnlock }: { onUnlock: () => void }) {
                 className="pin-key aux"
                 disabled={busy || cooldown > 0 || pin.length === 0}
                 onClick={() => {
-                  setError(false)
+                  setErrorMsg('')
                   setPin('')
                 }}
               >
@@ -152,10 +169,22 @@ export default function LockScreen({ onUnlock }: { onUnlock: () => void }) {
       >
         {cooldown > 0 ? `Подождите ${cooldown} с` : busy ? 'Проверяю…' : 'Открыть'}
       </button>
-      <p className="lock-note">
-        Код хранится на этом устройстве в виде отпечатка. Если забыть код, открыть записи можно
-        будет только очисткой данных.
-      </p>
+
+      {bioEnabled && (
+        <button
+          type="button"
+          className="lock-bio"
+          onClick={() => void unlockWithBiometrics()}
+          disabled={busy}
+        >
+          {LOCK_COPY.biometricBtn}
+        </button>
+      )}
+
+      <details className="lock-help">
+        <summary>{LOCK_COPY.helpSummary}</summary>
+        <p className="lock-note">{LOCK_COPY.helpBody}</p>
+      </details>
     </main>
   )
 }

@@ -16,6 +16,42 @@
   color: var(--text-h);
 }
 
+.quick-greeting {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.quick-examples {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.quick-examples-label {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.quick-examples-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.quick-example-btn {
+  padding: 6px 10px;
+  text-align: left;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text-h);
+  cursor: pointer;
+  background: var(--surface);
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+}
+
 .quick textarea {
   box-sizing: border-box;
   width: 100%;

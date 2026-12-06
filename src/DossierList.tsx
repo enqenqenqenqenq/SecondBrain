@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { upcomingBirthdays } from './birthdays'
-import { EMPTY_COPY, SCREEN_TITLES } from './copy'
+import { EMPTY_COPY, SCREEN_TITLES, SORT_COPY } from './copy'
 import EmptyState from './EmptyState'
 import ScreenSkeleton from './ScreenSkeleton'
 import TopBar from './TopBar'
@@ -33,10 +33,10 @@ const DAYS: [string, string, string] = ['день', 'дня', 'дней']
 const YEARS: [string, string, string] = ['год', 'года', 'лет']
 
 const SORT_OPTIONS: { value: DossierSort; label: string }[] = [
-  { value: 'alpha', label: 'По имени' },
-  { value: 'freq', label: 'Частые' },
-  { value: 'recent', label: 'Недавние' },
-  { value: 'stale', label: 'Давно' },
+  { value: 'alpha', label: SORT_COPY.dossier.alpha },
+  { value: 'freq', label: SORT_COPY.dossier.freq },
+  { value: 'recent', label: SORT_COPY.dossier.recent },
+  { value: 'stale', label: SORT_COPY.dossier.stale },
 ]
 
 // «Сегодня», «Завтра» или «через 5 дней»: в пределах месяца дни считаем, а не показываем дату

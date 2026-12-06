@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
+import { UNITS, withUnit } from './plural'
 import { useSync, sync } from './sync'
-import { lastAtText, statusText, visualLabel, visualState, visualTitle } from './sync/messages'
+import {
+  lastAtText,
+  popoverStatusText,
+  visualLabel,
+  visualState,
+  visualTitle,
+} from './sync/messages'
 import SyncIcon from './SyncIcon'
 import './SyncIndicator.css'
 
@@ -60,7 +67,7 @@ export default function SyncIndicator({
 
       {open && (
         <div className="sync-popover" role="dialog" aria-label="Состояние синхронизации">
-          <p className="sync-popover-status">{statusText(status)}</p>
+          <p className="sync-popover-status">{popoverStatusText(status, pending)}</p>
           <dl className="sync-popover-meta">
             <div>
               <dt>Последний обмен</dt>
@@ -68,7 +75,7 @@ export default function SyncIndicator({
             </div>
             <div>
               <dt>В очереди</dt>
-              <dd>{pending}</dd>
+              <dd>{pending > 0 ? withUnit(pending, UNITS.edits) : 'Нет'}</dd>
             </div>
           </dl>
           <div className="sync-popover-actions">

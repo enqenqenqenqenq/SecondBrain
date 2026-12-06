@@ -1,3 +1,4 @@
+import { disableBiometric } from './biometrics'
 import { db } from './storage/db'
 
 // Защита входа: код на приложение. Код не хранится, хранится только его отпечаток с солью,
@@ -150,6 +151,7 @@ export async function turnOffLock(pin: string): Promise<boolean> {
     await db.settings.delete(SALT_KEY)
     await db.settings.delete(HASH_KEY)
   })
+  disableBiometric()
   markUnlocked()
   resetPinFailures()
   return true

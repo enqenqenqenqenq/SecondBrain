@@ -1,3 +1,5 @@
+import { resolveShortcutDeepLink } from './shareTarget'
+
 export type BackAction =
   'close-dialog' | 'history-back' | 'go-feed' | 'go-dossier' | 'go-home' | 'exit'
 
@@ -13,7 +15,8 @@ export function resolveBackAction(
     hash.startsWith('#/card/') ||
     hash.startsWith('#/note/') ||
     hash.startsWith('#/complete/') ||
-    hash === '#/compose'
+    hash === '#/compose' ||
+    hash.startsWith('#/compose?')
   ) {
     return canGoBack ? 'history-back' : hash.startsWith('#/card/') ? 'go-dossier' : 'go-feed'
   }
@@ -25,7 +28,7 @@ export function resolveBackAction(
 
 export function installAndroidBackHandler(): () => void {
   let active = true
-  let handle: { remove: () => Promise<void> } | null = null
+  const handles: { remove: () => Promise<void> }[] = []
 
   void (async () => {
     const [{ Capacitor }, { App: CapApp }] = await Promise.all([
@@ -33,29 +36,44 @@ export function installAndroidBackHandler(): () => void {
       import('@capacitor/app'),
     ])
     if (!active || !Capacitor.isNativePlatform()) return
-    const listener = await CapApp.addListener('backButton', ({ canGoBack }) => {
-      const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')
-      const action = resolveBackAction(window.location.hash, Boolean(dialog), canGoBack)
-      if (action === 'close-dialog' && dialog) {
-        dialog.close()
-      } else if (action === 'history-back') {
-        window.history.back()
-      } else if (action === 'go-dossier') {
-        window.location.hash = '#/dossier'
-      } else if (action === 'go-feed') {
-        window.location.hash = '#/feed'
-      } else if (action === 'go-home') {
-        window.location.hash = '#/'
-      } else {
-        void CapApp.exitApp()
-      }
-    })
-    if (active) handle = listener
-    else void listener.remove()
+
+    const launch = await CapApp.getLaunchUrl().catch(() => null)
+    const launchHash = launch?.url ? resolveShortcutDeepLink(launch.url) : null
+    if (launchHash) window.location.hash = launchHash
+
+    const [backHandle, urlHandle] = await Promise.all([
+      CapApp.addListener('backButton', ({ canGoBack }) => {
+        const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')
+        const action = resolveBackAction(window.location.hash, Boolean(dialog), canGoBack)
+        if (action === 'close-dialog' && dialog) {
+          dialog.close()
+        } else if (action === 'history-back') {
+          window.history.back()
+        } else if (action === 'go-dossier') {
+          window.location.hash = '#/dossier'
+        } else if (action === 'go-feed') {
+          window.location.hash = '#/feed'
+        } else if (action === 'go-home') {
+          window.location.hash = '#/'
+        } else {
+          void CapApp.exitApp()
+        }
+      }),
+      CapApp.addListener('appUrlOpen', ({ url }) => {
+        const hash = resolveShortcutDeepLink(url)
+        if (hash) window.location.hash = hash
+      }),
+    ])
+
+    if (active) handles.push(backHandle, urlHandle)
+    else {
+      void backHandle.remove()
+      void urlHandle.remove()
+    }
   })()
 
   return () => {
     active = false
-    if (handle) void handle.remove()
+    for (const h of handles) void h.remove()
   }
 }

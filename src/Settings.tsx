@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Backup from './Backup'
-import { SCREEN_TITLES } from './copy'
+import { CONFIRM_COPY, SCREEN_TITLES, TOOLTIPS } from './copy'
+import { UNITS, withUnit } from './plural'
 import TopBar from './TopBar'
 import { BUILD } from './buildInfo'
 import { formatBytes, isQuotaWarning, readDeviceStorage, requestPersistence } from './deviceStorage'
@@ -198,7 +199,9 @@ export default function Settings() {
       let total = 0
       for (const s of fresh.values()) total += s.count
       setLinksCount(total)
-      setSeedInfo(`Добавлены примеры: ${added.notes} записей и ${added.cards} карточки.`)
+      setSeedInfo(
+        `Добавлены примеры: ${withUnit(added.notes, UNITS.notes)} и ${withUnit(added.cards, UNITS.cards)}.`,
+      )
     } catch {
       setSeedInfo('Не удалось добавить примеры.')
     } finally {
@@ -241,10 +244,7 @@ export default function Settings() {
             ))}
           </div>
         </div>
-        <p className="hint">
-          Выбор запоминается на этом устройстве. «Как в системе» следует за настройкой телефона или
-          компьютера.
-        </p>
+        <p className="hint">Оформление сохраняется только на этом устройстве.</p>
         {notifState !== 'unsupported' && (
           <button
             type="button"
@@ -513,7 +513,7 @@ export default function Settings() {
         {seedInfo && <p className="hint">{seedInfo}</p>}
         <p className="hint">
           {synced
-            ? 'Записи хранятся на этом устройстве и на вашем Google Диске в зашифрованном виде.'
+            ? 'Записи хранятся здесь и в облаке в зашифрованном виде.'
             : 'Записи хранятся только на этом устройстве.'}
         </p>
       </section>
@@ -538,10 +538,7 @@ export default function Settings() {
           </button>
         ) : (
           <>
-            <p className="settings-error">
-              Удалятся все записи, карточки, связи и настройки синхронизации на этом устройстве.
-              Файлы на Диске останутся, но без ключа их не открыть. Отменить это нельзя.
-            </p>
+            <p className="settings-error">{CONFIRM_COPY.wipeBody}</p>
             {wipeError && (
               <p className="settings-error">Не удалось удалить данные на этом устройстве.</p>
             )}
@@ -552,7 +549,7 @@ export default function Settings() {
                 onClick={() => void wipe()}
                 disabled={wiping}
               >
-                {wiping ? 'Удаляю…' : 'Удалить навсегда'}
+                {wiping ? 'Удаляю…' : CONFIRM_COPY.wipeAction}
               </button>
               <button
                 type="button"
@@ -598,6 +595,7 @@ export default function Settings() {
           <button
             type="button"
             className="settings-button secondary"
+            title={TOOLTIPS.shortcuts}
             onClick={() => window.dispatchEvent(new CustomEvent('secondbrain:shortcuts'))}
           >
             Горячие клавиши (?)

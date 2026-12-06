@@ -1,4 +1,5 @@
 import { VaultError, passwordStrength } from '../crypto/vault'
+import { UNITS, withUnit } from '../plural'
 import type { Status } from './controller'
 import { explainHttp400 } from './diagnostics'
 import { DriveError } from './drive'
@@ -31,6 +32,31 @@ export function statusText(status: Status): string {
         : 'Введите пароль защиты'
     case 'error':
       return status.message
+  }
+}
+
+export function popoverStatusText(status: Status, pending: number): string {
+  switch (status.kind) {
+    case 'off':
+      return 'Синхронизация выключена'
+    case 'idle':
+      return pending > 0
+        ? `Всё на месте · в очереди ${withUnit(pending, UNITS.edits)}`
+        : 'Всё на месте'
+    case 'syncing':
+      return 'Обновляем…'
+    case 'offline':
+      return pending > 0
+        ? `Ждёт сети — ${withUnit(pending, UNITS.edits)}`
+        : 'Ждёт сети — отправим, когда вернётся интернет'
+    case 'signin':
+      return 'Нужно войти в Google'
+    case 'password':
+      return status.reason === 'changed'
+        ? 'Хранилище обновилось — введите пароль'
+        : 'Введите пароль хранилища'
+    case 'error':
+      return status.message || 'Не удалось обменяться данными'
   }
 }
 

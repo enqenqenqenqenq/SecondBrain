@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
+import { TOOLTIPS } from './copy'
 import { isPrivacyOn, subscribePrivacy, togglePrivacy } from './privacy'
 import SyncIndicator from './SyncIndicator'
 import './TopBar.css'
@@ -29,8 +30,8 @@ export default function TopBar({
           type="button"
           className="privacy-toggle"
           aria-pressed={privacy}
-          aria-label={privacy ? 'Показать тексты' : 'Режим приватности: скрыть тексты'}
-          title={privacy ? 'Показать тексты' : 'Скрыть тексты на экране'}
+          aria-label={privacy ? TOOLTIPS.privacyOn : 'Режим приватности: скрыть тексты'}
+          title={privacy ? TOOLTIPS.privacyOn : TOOLTIPS.privacyOff}
           onClick={() => togglePrivacy()}
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">

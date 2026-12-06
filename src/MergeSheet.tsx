@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { matchCards } from './cardSearch'
+import { CONFIRM_COPY } from './copy'
 import type { Card } from './storage'
 import './CardPicker.css'
 
@@ -52,7 +53,7 @@ export default function MergeSheet({
       }}
     >
       <div className="sheet-head">
-        <h2 id="merge-title">{chosen ? 'Объединить?' : 'Объединить с дублем'}</h2>
+        <h2 id="merge-title">{chosen ? CONFIRM_COPY.mergeTitle : 'Объединить с дублем'}</h2>
         <button type="button" className="link-button" onClick={onClose}>
           Закрыть
         </button>
@@ -101,7 +102,7 @@ export default function MergeSheet({
               onClick={() => void merge()}
               disabled={busy}
             >
-              {busy ? 'Объединяю…' : 'Объединить'}
+              {busy ? 'Объединяю…' : CONFIRM_COPY.mergeAction}
             </button>
             <button
               type="button"

@@ -5,7 +5,14 @@ import type { Picked } from './mentions'
 import MentionTextarea from './MentionTextarea'
 import { takeQuickEntryPrefill } from './quickEntryPrefill'
 import { setComposePrefill } from './composePrefill'
-import { ROLE_LABELS_LOWER, SCREEN_TITLES } from './copy'
+import {
+  ONBOARDING_EXAMPLES,
+  ROLE_LABELS_LOWER,
+  SCREEN_TITLES,
+  TOAST_COPY,
+  TOOLTIPS,
+  timeOfDayGreeting,
+} from './copy'
 import { formatClockTime, triggerHaptic } from './preferences'
 import TopBar from './TopBar'
 import { completeNote, createNote, deleteNote, describeEvent, eventAt } from './storage'
@@ -208,12 +215,14 @@ export default function QuickEntry() {
             type="button"
             className="quick-expand-btn"
             onClick={expandToFull}
-            title="Открыть обычную запись с заголовком, типом, чек-листом и промежутком"
+            title={TOOLTIPS.expandFull}
           >
             Обычная →
           </button>
         }
       />
+
+      <p className="quick-greeting">{timeOfDayGreeting(now, 'entry')}</p>
 
       <label className="sr-only" htmlFor="quick-text">
         Текст заметки
@@ -228,9 +237,30 @@ export default function QuickEntry() {
         onPick={(p) => setPicked((list) => [...list, p])}
         onKeyDown={onKeyDown}
         autoGrow
-        placeholder="Запишите мысль… (@ человек/место, # тег, дату можно текстом)"
+        placeholder="Запишите мысль… (@ человек, # тег)"
         autoFocus
       />
+
+      {allNotes && allNotes.length === 0 && text === '' && (
+        <section className="quick-examples" aria-label="Примеры записей">
+          <p className="quick-examples-label">Попробуйте записать как в жизни:</p>
+          <div className="quick-examples-list">
+            {ONBOARDING_EXAMPLES.map((sample) => (
+              <button
+                key={sample}
+                type="button"
+                className="quick-example-btn"
+                onClick={() => {
+                  setText(sample)
+                  inputRef.current?.focus()
+                }}
+              >
+                {sample}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {activeMentions.length > 0 && (
         <ul className="quick-mentions" aria-label="Привязанные упоминания">
@@ -300,6 +330,7 @@ export default function QuickEntry() {
               type="button"
               className={dictating ? 'voice-btn active' : 'voice-btn'}
               aria-pressed={dictating}
+              title={dictating ? TOOLTIPS.voiceStop : TOOLTIPS.voiceStart}
               onClick={toggleVoice}
             >
               {dictating ? '⏹ Стоп' : '🎤 Голос'}
@@ -321,7 +352,7 @@ export default function QuickEntry() {
         className="save"
         onClick={() => void save()}
         disabled={!text.trim() || saving}
-        title="Ctrl+Enter"
+        title={TOOLTIPS.saveQuick}
       >
         Сохранить
       </button>
@@ -329,13 +360,13 @@ export default function QuickEntry() {
       <div className="notice" role="status" aria-live="polite">
         {notice?.kind === 'saved' && (
           <>
-            <span>{notice.unlinked ? 'Записано, но упоминания не привязались' : 'Записано'}</span>
+            <span>{notice.unlinked ? TOAST_COPY.savedUnlinked : TOAST_COPY.saved}</span>
             <div className="notice-actions">
               <a className="notice-link" href={`#/complete/${encodeURIComponent(notice.id)}`}>
                 Дополнить
               </a>
               <button type="button" onClick={() => void undo()}>
-                Отменить
+                {TOAST_COPY.undo}
               </button>
             </div>
           </>

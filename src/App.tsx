@@ -214,7 +214,7 @@ export default function App() {
         )}
         {route.name === 'complete' && <Complete id={route.id} />}
         {route.name === 'entry' && <QuickEntry />}
-        {route.name === 'compose' && <FullEntry />}
+        {route.name === 'compose' && <FullEntry initialKind={route.initialKind} />}
         {route.name === 'settings' && <Settings />}
         {route.name === 'trash' && <TrashScreen />}
         {route.name === 'dossier' && <DossierList />}

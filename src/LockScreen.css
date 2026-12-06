@@ -106,6 +106,33 @@
   background: var(--disabled-bg);
 }
 
+.lock-bio {
+  height: 46px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.lock-bio:disabled {
+  color: var(--disabled-text);
+  cursor: default;
+}
+
+.lock-help {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.lock-help summary {
+  cursor: pointer;
+}
+
 .lock-note {
   margin: 8px 0 0;
   font-size: 13px;
