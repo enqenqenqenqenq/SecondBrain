@@ -3,7 +3,7 @@ import { installAndroidBackHandler } from './androidBack'
 import BottomNav from './BottomNav'
 import { clearUnlocked, getAutoLockMinutes, isLockOn, sessionUnlocked } from './lock'
 import LockScreen from './LockScreen'
-import { shouldShowWhatsNew } from './preferences'
+import { isTourDone, shouldShowWhatsNew } from './preferences'
 import PwaUpdateBanner from './PwaUpdateBanner'
 import QuickEntry from './QuickEntry'
 import ReminderBanner from './ReminderBanner'
@@ -16,6 +16,7 @@ import { useHashRoute } from './useHashRoute'
 
 const ShortcutsModal = lazy(() => import('./ShortcutsModal'))
 const WhatsNewModal = lazy(() => import('./WhatsNewModal'))
+const OnboardingTour = lazy(() => import('./OnboardingTour'))
 
 const Feed = lazy(() => import('./Feed'))
 const CalendarScreen = lazy(() => import('./CalendarScreen'))
@@ -38,7 +39,8 @@ export default function App() {
   // иначе записи мелькнут на экране запертого приложения
   const [lock, setLock] = useState<'checking' | 'locked' | 'open'>('checking')
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
-  const [whatsNewOpen, setWhatsNewOpen] = useState(shouldShowWhatsNew)
+  const [tourOpen, setTourOpen] = useState(() => !isTourDone())
+  const [whatsNewOpen, setWhatsNewOpen] = useState(() => isTourDone() && shouldShowWhatsNew())
   const lastActiveRef = useRef(0)
   const hiddenAtRef = useRef<number | null>(null)
 
@@ -47,11 +49,14 @@ export default function App() {
   useEffect(() => {
     const open = () => setShortcutsOpen(true)
     const openWhatsNew = () => setWhatsNewOpen(true)
+    const openTour = () => setTourOpen(true)
     window.addEventListener('secondbrain:shortcuts', open)
     window.addEventListener('secondbrain:whats-new', openWhatsNew)
+    window.addEventListener('secondbrain:start-tour', openTour)
     return () => {
       window.removeEventListener('secondbrain:shortcuts', open)
       window.removeEventListener('secondbrain:whats-new', openWhatsNew)
+      window.removeEventListener('secondbrain:start-tour', openTour)
     }
   }, [])
 
@@ -228,7 +233,12 @@ export default function App() {
           <ShortcutsModal onClose={() => setShortcutsOpen(false)} />
         </Suspense>
       )}
-      {whatsNewOpen && (
+      {tourOpen && (
+        <Suspense fallback={null}>
+          <OnboardingTour onClose={() => setTourOpen(false)} />
+        </Suspense>
+      )}
+      {whatsNewOpen && !tourOpen && (
         <Suspense fallback={null}>
           <WhatsNewModal onClose={() => setWhatsNewOpen(false)} />
         </Suspense>

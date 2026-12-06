@@ -1,5 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { APP_RELEASE_VERSION, markWhatsNewSeen, WHATS_NEW_ITEMS } from './preferences'
+import './TimeSheet.css'
+import './NoteCard.css'
+import './Settings.css'
 import './WhatsNewModal.css'
 
 export default function WhatsNewModal({ onClose }: { onClose: () => void }) {

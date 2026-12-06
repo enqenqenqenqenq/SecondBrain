@@ -16,6 +16,7 @@ import { foldedFor, matches, parseQuery } from './search'
 import {
   deleteCard,
   describeEvent,
+  formatMinute,
   mergeCards,
   toggleNoteDone,
   updateCard,
@@ -27,6 +28,7 @@ import { useCardFeed, useCards, useNoteCards, useRelatedCards } from './useCards
 import { useNow } from './useNow'
 import './NoteCard.css'
 import { Icon } from './Icons'
+import './Feed.css'
 import './Dossier.css'
 
 const DAYS: [string, string, string] = ['день', 'дня', 'дней']
@@ -274,30 +276,53 @@ export default function CardPage({ id }: { id: string }) {
               <span className="summary-label">всего записей</span>
             </div>
             <div className="summary-stat">
-              <span className="summary-value">
-                {summary.daysSinceLast === 0
-                  ? 'Сегодня'
-                  : summary.daysSinceLast === 1
-                    ? 'Вчера'
-                    : summary.daysSinceLast !== null
-                      ? `${withUnit(summary.daysSinceLast, DAYS)} назад`
-                      : '—'}
-              </span>
-              <span className="summary-label">
-                {summary.daysSinceLast !== null &&
-                summary.daysSinceLast >= (card.contactGoalDays ?? 30) ? (
-                  <span className="summary-stale">давно не виделись</span>
-                ) : (
-                  'последнее событие'
-                )}
-              </span>
+              {(() => {
+                const isFutureLast = Boolean(
+                  summary.lastEvent && summary.lastEvent.from > formatMinute(now),
+                )
+                return (
+                  <>
+                    <span className="summary-value">
+                      {isFutureLast && summary.lastEvent
+                        ? describeEvent(summary.lastEvent, now)
+                        : summary.daysSinceLast === 0
+                          ? 'Сегодня'
+                          : summary.daysSinceLast === 1
+                            ? 'Вчера'
+                            : summary.daysSinceLast !== null
+                              ? `${withUnit(summary.daysSinceLast, DAYS)} назад`
+                              : '—'}
+                    </span>
+                    <span className="summary-label">
+                      {isFutureLast ? (
+                        'запланировано'
+                      ) : summary.daysSinceLast !== null &&
+                        summary.daysSinceLast >= (card.contactGoalDays ?? 30) ? (
+                        <span className="summary-stale">давно не виделись</span>
+                      ) : (
+                        'последнее событие'
+                      )}
+                    </span>
+                  </>
+                )
+              })()}
             </div>
             {card.kind === 'person' && (summary.withCount > 0 || summary.mentionedCount > 0) && (
               <div className="summary-stat">
                 <span className="summary-value">
-                  {summary.withCount} / {summary.mentionedCount}
+                  {summary.withCount > 0 && summary.mentionedCount > 0
+                    ? `${summary.withCount} встр. · ${summary.mentionedCount} упом.`
+                    : summary.withCount > 0
+                      ? summary.withCount
+                      : summary.mentionedCount}
                 </span>
-                <span className="summary-label">вместе / в тексте</span>
+                <span className="summary-label">
+                  {summary.withCount > 0 && summary.mentionedCount > 0
+                    ? 'встречи и упоминания'
+                    : summary.withCount > 0
+                      ? 'совместных встреч'
+                      : 'упоминаний в записях'}
+                </span>
               </div>
             )}
             {summary.lastPlace && (

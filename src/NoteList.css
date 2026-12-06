@@ -370,3 +370,59 @@
   margin-top: 0;
   text-align: left;
 }
+
+.row-del-btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  margin: -4px -4px 0 0;
+  padding: 0;
+  font: inherit;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--text);
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  opacity: 0.65;
+}
+
+.row-del-btn:hover,
+.row-del-btn:focus-visible {
+  color: var(--danger);
+  background: rgb(192 57 43 / 10%);
+  opacity: 1;
+}
+
+.list-undo-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(74px + env(safe-area-inset-bottom));
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: min(360px, calc(100vw - 32px));
+  padding: 10px 14px;
+  font-size: 14px;
+  color: var(--toast-text);
+  background: var(--toast-bg);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 24%);
+  transform: translateX(-50%);
+}
+
+.list-undo-toast button {
+  padding: 4px 8px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--toast-link);
+  cursor: pointer;
+  background: none;
+  border: none;
+}

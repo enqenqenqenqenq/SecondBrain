@@ -4,6 +4,25 @@
   flex-direction: column;
 }
 
+.mention-field {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.mention-field.has-inline-action textarea {
+  padding-bottom: 48px;
+}
+
+.mention-inline-action {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+}
+
 .mention-toolbar {
   display: flex;
   justify-content: flex-end;

@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import type { KeyboardEvent, RefObject, TextareaHTMLAttributes } from 'react'
+import type { KeyboardEvent, ReactNode, RefObject, TextareaHTMLAttributes } from 'react'
 import { hasExactCard, matchCards } from './cardSearch'
 import { applyMention, findMention, mentionRole } from './mentions'
 import type { Picked } from './mentions'
@@ -25,6 +25,7 @@ export default function MentionTextarea({
   inputRef,
   onKeyDown,
   autoGrow = false,
+  inlineAction,
   ...rest
 }: {
   cards: Card[]
@@ -34,6 +35,7 @@ export default function MentionTextarea({
   onPick: (picked: Picked) => void
   inputRef?: RefObject<HTMLTextAreaElement | null>
   autoGrow?: boolean
+  inlineAction?: ReactNode
 } & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'>) {
   const ownRef = useRef<HTMLTextAreaElement>(null)
   const ref = inputRef ?? ownRef
@@ -187,21 +189,24 @@ export default function MentionTextarea({
 
   return (
     <div className="mention-wrap">
-      <textarea
-        {...rest}
-        ref={ref}
-        value={value}
-        onChange={(e) => {
-          moveCaret(e.target.value, e.target.selectionStart)
-          setActive(0)
-          onChange(e.target.value)
-        }}
-        onSelect={(e) => moveCaret(value, e.currentTarget.selectionStart)}
-        onKeyDown={handleKeyDown}
-        aria-autocomplete="list"
-        aria-controls={visible ? listId : undefined}
-        aria-activedescendant={visible ? `${listId}-${current}` : undefined}
-      />
+      <div className={inlineAction ? 'mention-field has-inline-action' : 'mention-field'}>
+        <textarea
+          {...rest}
+          ref={ref}
+          value={value}
+          onChange={(e) => {
+            moveCaret(e.target.value, e.target.selectionStart)
+            setActive(0)
+            onChange(e.target.value)
+          }}
+          onSelect={(e) => moveCaret(value, e.currentTarget.selectionStart)}
+          onKeyDown={handleKeyDown}
+          aria-autocomplete="list"
+          aria-controls={visible ? listId : undefined}
+          aria-activedescendant={visible ? `${listId}-${current}` : undefined}
+        />
+        {inlineAction && <div className="mention-inline-action">{inlineAction}</div>}
+      </div>
       <div className="mention-toolbar">
         <button
           type="button"

@@ -8,6 +8,7 @@ test.describe('Визуальные скриншот-тесты светлой �
     test(`рендер основных экранов в теме ${theme}`, async ({ page }, testInfo) => {
       await page.addInitScript((mode: 'light' | 'dark') => {
         window.localStorage.setItem('secondbrain.whatsNewVersion', '2.4.0')
+        window.localStorage.setItem('secondbrain.tourDone', '1')
         window.localStorage.setItem('secondbrain.theme', mode)
       }, theme)
 

@@ -1,4 +1,6 @@
 import { useEffect, useRef } from 'react'
+import './TimeSheet.css'
+import './NoteCard.css'
 import './ShortcutsModal.css'
 
 const ITEMS: { keys: string; desc: string }[] = [

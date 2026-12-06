@@ -5,6 +5,7 @@ import { watchAllNoteLinks } from './storage'
 import type { CardKind, Link } from './storage'
 import TopBar from './TopBar'
 import { useCards } from './useCards'
+import './Dossier.css'
 import './GraphScreen.css'
 
 const NOTES: [string, string, string] = ['запись', 'записи', 'записей']

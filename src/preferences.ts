@@ -166,3 +166,14 @@ export function shouldShowWhatsNew(): boolean {
 export function markWhatsNewSeen(): void {
   setItem(VERSION_KEY, APP_RELEASE_VERSION)
 }
+
+const TOUR_DONE_KEY = 'secondbrain.tourDone'
+
+export function isTourDone(): boolean {
+  return getItem(TOUR_DONE_KEY) === '1'
+}
+
+export function markTourDone(): void {
+  setItem(TOUR_DONE_KEY, '1')
+  markWhatsNewSeen()
+}

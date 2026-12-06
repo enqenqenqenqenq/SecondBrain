@@ -10,6 +10,7 @@ import { useNoteCards } from './useCards'
 import { useNotes } from './useNotes'
 import { useNow } from './useNow'
 import { remaining, UNITS, withUnit } from './plural'
+import './Dossier.css'
 import './ReviewScreen.css'
 
 const NOTES: [string, string, string] = ['запись', 'записи', 'записей']

@@ -214,6 +214,13 @@ export default function DossierList() {
         title={SCREEN_TITLES.dossier}
         right={
           <div className="dossier-top-actions">
+            <button
+              type="button"
+              className="dossier-graph-btn active"
+              onClick={() => setCreating(true)}
+            >
+              {kind === 'person' ? '+ Человек' : '+ Место'}
+            </button>
             {shown && shown.length > 0 && (
               <button
                 type="button"

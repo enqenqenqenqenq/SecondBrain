@@ -7,7 +7,7 @@ import { isFutureNote, isNoteDone, isOverdueTask, isTaskLike, NOTE_KIND_LABELS }
 import { triggerHaptic } from './preferences'
 import { REPEAT_LABELS } from './reminders'
 import { findRanges, makeSnippet, splitByRanges } from './search'
-import { describeEvent, isUnreviewed, toggleNoteDone } from './storage'
+import { deleteNote, describeEvent, isUnreviewed, restoreNote, toggleNoteDone } from './storage'
 import type { CardOfNote, LinkRole, Note } from './storage'
 import { noteTags } from './tags'
 import { NOTE_PRIORITY_LABELS } from './textLinks'
@@ -69,8 +69,15 @@ export default function NoteList({
   const [offset, setOffset] = useState(0)
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set())
   const [swipeState, setSwipeState] = useState<{ id: string; dx: number } | null>(null)
+  const [deletedId, setDeletedId] = useState<string | null>(null)
   const touchRef = useRef<{ id: string; x: number; y: number; active: boolean } | null>(null)
   const suppressClickIdRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (!deletedId) return
+    const timer = window.setTimeout(() => setDeletedId(null), 5000)
+    return () => window.clearTimeout(timer)
+  }, [deletedId])
 
   const toggleExpand = (id: string) => {
     setExpandedIds((prev) => {
@@ -305,6 +312,23 @@ export default function NoteList({
                 </button>
               )}
             </div>
+            {!selectMode && (
+              <button
+                type="button"
+                className="row-del-btn"
+                title="Удалить в корзину"
+                aria-label="Удалить запись"
+                onClick={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  triggerHaptic('light')
+                  setDeletedId(note.id)
+                  void deleteNote(note.id)
+                }}
+              >
+                ×
+              </button>
+            )}
           </div>
           <div className="row-meta">
             {note.pinned && (
@@ -380,14 +404,31 @@ export default function NoteList({
   }
 
   return (
-    <div
-      ref={listRef}
-      className={useVirtual ? 'list virtual' : 'list'}
-      style={useVirtual ? { height: virtualizer.getTotalSize() } : undefined}
-    >
-      {useVirtual
-        ? virtualizer.getVirtualItems().map((item) => renderRow(item.index, item.start))
-        : notes.map((_, index) => renderRow(index))}
-    </div>
+    <>
+      <div
+        ref={listRef}
+        className={useVirtual ? 'list virtual' : 'list'}
+        style={useVirtual ? { height: virtualizer.getTotalSize() } : undefined}
+      >
+        {useVirtual
+          ? virtualizer.getVirtualItems().map((item) => renderRow(item.index, item.start))
+          : notes.map((_, index) => renderRow(index))}
+      </div>
+      {deletedId && (
+        <div className="list-undo-toast" role="status" aria-live="polite">
+          <span>Запись удалена в корзину</span>
+          <button
+            type="button"
+            onClick={() => {
+              const id = deletedId
+              setDeletedId(null)
+              void restoreNote(id)
+            }}
+          >
+            Отменить
+          </button>
+        </div>
+      )}
+    </>
   )
 }

@@ -248,6 +248,28 @@ export default function QuickEntry() {
         autoGrow
         placeholder="Запишите мысль… (@ человек, # тег)"
         autoFocus
+        inlineAction={
+          voiceSupported ? (
+            <button
+              type="button"
+              className={dictating ? 'voice-btn active' : 'voice-btn'}
+              aria-pressed={dictating}
+              title={dictating ? TOOLTIPS.voiceStop : TOOLTIPS.voiceStart}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={toggleVoice}
+            >
+              {dictating ? (
+                <>
+                  <Icon name="stop" size={14} /> Стоп
+                </>
+              ) : (
+                <>
+                  <Icon name="mic" size={14} /> Голос
+                </>
+              )}
+            </button>
+          ) : undefined
+        }
       />
 
       {allNotes && allNotes.length === 0 && text === '' && (
@@ -332,25 +354,6 @@ export default function QuickEntry() {
               onClick={clearTime}
             >
               ×
-            </button>
-          )}
-          {voiceSupported && (
-            <button
-              type="button"
-              className={dictating ? 'voice-btn active' : 'voice-btn'}
-              aria-pressed={dictating}
-              title={dictating ? TOOLTIPS.voiceStop : TOOLTIPS.voiceStart}
-              onClick={toggleVoice}
-            >
-              {dictating ? (
-                <>
-                  <Icon name="stop" size={14} /> Стоп
-                </>
-              ) : (
-                <>
-                  <Icon name="mic" size={14} /> Голос
-                </>
-              )}
             </button>
           )}
         </div>

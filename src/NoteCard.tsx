@@ -61,6 +61,7 @@ import { useCards } from './useCards'
 import { useNotes } from './useNotes'
 import { useNow } from './useNow'
 import { Icon } from './Icons'
+import './Complete.css'
 import './NoteCard.css'
 
 // Полный текст для сравнения версий без обрезки

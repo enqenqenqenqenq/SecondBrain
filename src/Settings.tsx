@@ -659,6 +659,13 @@ export default function Settings() {
             <button
               type="button"
               className="settings-button secondary"
+              onClick={() => window.dispatchEvent(new CustomEvent('secondbrain:start-tour'))}
+            >
+              Пройти обучение заново
+            </button>
+            <button
+              type="button"
+              className="settings-button secondary"
               onClick={() => window.dispatchEvent(new CustomEvent('secondbrain:whats-new'))}
             >
               Что нового ({APP_RELEASE_VERSION})
