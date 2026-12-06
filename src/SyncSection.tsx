@@ -20,26 +20,30 @@ import {
   REDIRECT_URI,
   getConfiguredAndroidClientId,
 } from './sync/googleNative'
-import { STRENGTH, describeError, lastAtText, statusText } from './sync/messages'
+import { STRENGTH, describeError, lastAtText, progressText, statusText } from './sync/messages'
 import { getSyncProvider, setSyncProvider, SYNC_PROVIDER_LABELS } from './sync/transport'
 import type { SyncProvider } from './sync/transport'
+import { loadGitHubSyncConfig, saveGitHubSyncConfig } from './sync/github'
+import { loadS3Config, saveS3Config, S3_PRESETS } from './sync/s3'
 import { loadWebDavConfig, saveWebDavConfig, WEBDAV_PRESETS } from './sync/webdav'
 import QrSyncSection from './QrSyncSection'
 import SyncIcon from './SyncIcon'
 import './SyncSection.css'
 
-type Dialog = 'create' | 'enter' | 'restart' | 'disconnect' | null
+type Dialog = 'create' | 'enter' | 'restart' | 'disconnect' | 'rekey' | null
 
 // Раздел «Синхронизация» на экране настроек
 export default function SyncSection() {
   const state = useSync()
-  const { status } = state
+  const { status, progress } = state
   const [dialog, setDialog] = useState<Dialog>(null)
+  const [currentPassword, setCurrentPassword] = useState('')
   const [password, setPassword] = useState('')
   const [repeat, setRepeat] = useState('')
   const [remember, setRemember] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [integrityMsg, setIntegrityMsg] = useState('')
   const [saved, setSaved] = useState(false)
   const [diagCopied, setDiagCopied] = useState(false)
   const native = isNativeApp()
@@ -51,6 +55,8 @@ export default function SyncSection() {
   )
   const [provider, setProvider] = useState<SyncProvider>(() => getSyncProvider())
   const [webdav, setWebdav] = useState(() => loadWebDavConfig())
+  const [s3, setS3] = useState(() => loadS3Config())
+  const [github, setGithub] = useState(() => loadGitHubSyncConfig())
   const [folderName, setFolderName] = useState(() => getSelectedFolderHandle()?.name ?? '')
   const [deviceLabel, setDeviceLabel] = useState(() => getDeviceName())
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -63,6 +69,7 @@ export default function SyncSection() {
   }, [dialog])
 
   const reset = () => {
+    setCurrentPassword('')
     setPassword('')
     setRepeat('')
     setError('')
@@ -113,6 +120,21 @@ export default function SyncSection() {
           throw new Error('Заполните адрес, логин и пароль для WebDAV')
         }
         saveWebDavConfig(webdav)
+      } else if (provider === 's3') {
+        if (
+          !s3.endpoint.trim() ||
+          !s3.bucket.trim() ||
+          !s3.accessKeyId.trim() ||
+          !s3.secretAccessKey
+        ) {
+          throw new Error('Заполните endpoint, бакет, Access Key и Secret для S3')
+        }
+        saveS3Config(s3)
+      } else if (provider === 'github') {
+        if (!github.token.trim()) {
+          throw new Error('Укажите GitHub Personal Access Token (scope: gist)')
+        }
+        saveGitHubSyncConfig(github)
       } else if (provider === 'folder' && !getSelectedFolderHandle()) {
         const picked = await pickSyncFolder()
         setFolderName(picked.name)
@@ -129,10 +151,13 @@ export default function SyncSection() {
     setError('')
   }
 
-  const needsNew = dialog === 'create' || dialog === 'restart'
+  const needsNew = dialog === 'create' || dialog === 'restart' || dialog === 'rekey'
   const strength = passwordStrength(password)
   const canSubmit =
-    !busy && password !== '' && (!needsNew || (strength !== 'short' && password === repeat))
+    !busy &&
+    password !== '' &&
+    (dialog !== 'rekey' || currentPassword !== '') &&
+    (!needsNew || (strength !== 'short' && password === repeat))
 
   const submit = () => {
     if (!canSubmit) return
@@ -140,6 +165,8 @@ export default function SyncSection() {
       void run(() => sync.finishConnect(password, remember), close)
     } else if (dialog === 'restart') {
       void run(() => sync.restartVault(password, remember), close)
+    } else if (dialog === 'rekey') {
+      void run(() => sync.changePassword(currentPassword, password, remember), close)
     }
   }
 
@@ -190,7 +217,9 @@ export default function SyncSection() {
           <dd role="status">
             <span className="sync-status-line">
               <SyncIcon status={status} size={18} />
-              <span>{statusText(status)}</span>
+              <span>
+                {(status.kind === 'syncing' ? progressText(progress) : null) ?? statusText(status)}
+              </span>
             </span>
           </dd>
         </div>
@@ -247,6 +276,22 @@ export default function SyncSection() {
                 Папка на ПК
               </button>
             )}
+            <button
+              type="button"
+              className="sync-provider-btn"
+              aria-pressed={provider === 's3'}
+              onClick={() => changeProvider('s3')}
+            >
+              S3-хранилище
+            </button>
+            <button
+              type="button"
+              className="sync-provider-btn"
+              aria-pressed={provider === 'github'}
+              onClick={() => changeProvider('github')}
+            >
+              GitHub Gist
+            </button>
           </div>
 
           {provider === 'webdav' && (
@@ -295,6 +340,90 @@ export default function SyncSection() {
             </div>
           )}
 
+          {provider === 's3' && (
+            <div className="sync-webdav-form">
+              <div className="sync-webdav-presets" role="group" aria-label="Шаблоны S3">
+                {S3_PRESETS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className="sync-preset-chip"
+                    onClick={() =>
+                      setS3((prev) => ({ ...prev, endpoint: p.endpoint, region: p.region }))
+                    }
+                    title={p.hint}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="url"
+                className="sync-input"
+                placeholder="https://storage.yandexcloud.net"
+                aria-label="Endpoint S3"
+                value={s3.endpoint}
+                onChange={(e) => setS3((prev) => ({ ...prev, endpoint: e.target.value }))}
+              />
+              <input
+                type="text"
+                className="sync-input"
+                placeholder="Имя бакета"
+                aria-label="Имя бакета S3"
+                value={s3.bucket}
+                onChange={(e) => setS3((prev) => ({ ...prev, bucket: e.target.value }))}
+              />
+              <input
+                type="text"
+                className="sync-input"
+                placeholder="Регион (например ru-central1)"
+                aria-label="Регион S3"
+                value={s3.region}
+                onChange={(e) => setS3((prev) => ({ ...prev, region: e.target.value }))}
+              />
+              <input
+                type="text"
+                className="sync-input"
+                placeholder="Access Key ID"
+                aria-label="Access Key ID"
+                value={s3.accessKeyId}
+                onChange={(e) => setS3((prev) => ({ ...prev, accessKeyId: e.target.value }))}
+              />
+              <input
+                type="password"
+                className="sync-input"
+                placeholder="Secret Access Key"
+                aria-label="Secret Access Key"
+                value={s3.secretAccessKey}
+                onChange={(e) => setS3((prev) => ({ ...prev, secretAccessKey: e.target.value }))}
+              />
+            </div>
+          )}
+
+          {provider === 'github' && (
+            <div className="sync-webdav-form">
+              <input
+                type="password"
+                className="sync-input"
+                placeholder="GitHub Token (scope: gist)"
+                aria-label="GitHub Personal Access Token"
+                value={github.token}
+                onChange={(e) => setGithub((prev) => ({ ...prev, token: e.target.value }))}
+              />
+              <input
+                type="text"
+                className="sync-input"
+                placeholder="ID приватного Gist (необязательно — создастся сам)"
+                aria-label="ID Gist"
+                value={github.gistId}
+                onChange={(e) => setGithub((prev) => ({ ...prev, gistId: e.target.value }))}
+              />
+              <p className="hint">
+                Данные шифруются до отправки и хранятся в приватном (secret) Gist на вашем аккаунте.
+              </p>
+            </div>
+          )}
+
           {provider === 'folder' && (
             <p className="hint">
               {folderName
@@ -313,9 +442,13 @@ export default function SyncSection() {
               ? 'Подключить Google Диск'
               : provider === 'webdav'
                 ? 'Подключить WebDAV'
-                : folderName
-                  ? 'Подключить выбранную папку'
-                  : 'Выбрать папку и подключить'}
+                : provider === 's3'
+                  ? 'Подключить S3'
+                  : provider === 'github'
+                    ? 'Подключить GitHub Gist'
+                    : folderName
+                      ? 'Подключить выбранную папку'
+                      : 'Выбрать папку и подключить'}
           </button>
           <p className="hint">
             Данные шифруются на этом устройстве, наружу уходит только шифр. Нужен пароль защиты.
@@ -406,12 +539,42 @@ export default function SyncSection() {
               className="settings-button secondary"
               disabled={busy}
               onClick={() => {
+                setIntegrityMsg('')
+                void run(async () => {
+                  const rep = await sync.verifyIntegrity()
+                  setIntegrityMsg(
+                    rep.corrupted.length === 0
+                      ? `Целостность подтверждена: проверено файлов ${rep.verified} из ${rep.totalFiles}.`
+                      : `Обнаружены повреждённые файлы: ${rep.corrupted.length} из ${rep.totalFiles}.`,
+                  )
+                })
+              }}
+            >
+              Проверить целостность облака
+            </button>
+            <button
+              type="button"
+              className="settings-button secondary"
+              disabled={busy}
+              onClick={() => {
+                reset()
+                setDialog('rekey')
+              }}
+            >
+              Сменить пароль шифрования
+            </button>
+            <button
+              type="button"
+              className="settings-button secondary"
+              disabled={busy}
+              onClick={() => {
                 reset()
                 setDialog('restart')
               }}
             >
               Начать хранилище заново
             </button>
+            {integrityMsg && <p className="hint">{integrityMsg}</p>}
           </details>
           <button
             type="button"
@@ -618,11 +781,31 @@ export default function SyncSection() {
               <h2 id="sync-dialog-title">
                 {dialog === 'create'
                   ? 'Придумайте пароль защиты'
-                  : dialog === 'restart'
-                    ? 'Новое хранилище'
-                    : 'Введите пароль защиты'}
+                  : dialog === 'rekey'
+                    ? 'Смена пароля шифрования'
+                    : dialog === 'restart'
+                      ? 'Новое хранилище'
+                      : 'Введите пароль защиты'}
               </h2>
               <div className="sync-body">
+                {dialog === 'rekey' && (
+                  <>
+                    <p>
+                      Перешифруем облачный снимок новым паролем. Записи, карточки и локальная
+                      история сохранятся.
+                    </p>
+                    <input
+                      type="password"
+                      className="sync-input"
+                      autoComplete="current-password"
+                      placeholder="Текущий пароль"
+                      aria-label="Текущий пароль"
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      autoFocus
+                    />
+                  </>
+                )}
                 {dialog === 'create' && (
                   <>
                     <p>
@@ -652,11 +835,11 @@ export default function SyncSection() {
                   type="password"
                   className="sync-input"
                   autoComplete={needsNew ? 'new-password' : 'current-password'}
-                  placeholder="Пароль"
-                  aria-label="Пароль"
+                  placeholder={dialog === 'rekey' ? 'Новый пароль' : 'Пароль'}
+                  aria-label={dialog === 'rekey' ? 'Новый пароль' : 'Пароль'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  autoFocus
+                  autoFocus={dialog !== 'rekey'}
                 />
                 {needsNew && (
                   <>
@@ -692,9 +875,11 @@ export default function SyncSection() {
                 <button type="submit" className="accent-text" disabled={!canSubmit}>
                   {dialog === 'create'
                     ? 'Создать'
-                    : dialog === 'restart'
-                      ? 'Начать заново'
-                      : 'Подключить'}
+                    : dialog === 'rekey'
+                      ? 'Сменить пароль'
+                      : dialog === 'restart'
+                        ? 'Начать заново'
+                        : 'Подключить'}
                 </button>
               </div>
             </form>

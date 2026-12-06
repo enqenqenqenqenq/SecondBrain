@@ -30,6 +30,7 @@ import {
   deleteAllData,
   diagnoseDatabase,
   isUnreviewed,
+  purgeOldTombstones,
   repairDatabase,
   seedDemoExamples,
 } from './storage'
@@ -167,6 +168,25 @@ export default function Settings() {
       )
     } catch {
       setHealthMsg('Не удалось выполнить восстановление.')
+    } finally {
+      setHealthBusy(false)
+    }
+  }
+
+  async function runTombstonePurge() {
+    if (healthBusy) return
+    setHealthBusy(true)
+    try {
+      const result = await purgeOldTombstones()
+      const fresh = await diagnoseDatabase()
+      setHealth(fresh)
+      setHealthMsg(
+        result.total > 0
+          ? `Удалено старых маркеров: ${result.total}.`
+          : 'Устаревших удалений старше 90 дней нет.',
+      )
+    } catch {
+      setHealthMsg('Не удалось очистить старые удаления.')
     } finally {
       setHealthBusy(false)
     }
@@ -475,6 +495,16 @@ export default function Settings() {
               onClick={() => void runDbRepair()}
             >
               Исправить ({health.totalIssues})
+            </button>
+          )}
+          {health && health.oldTombstones > 0 && (
+            <button
+              type="button"
+              className="settings-button secondary"
+              disabled={healthBusy}
+              onClick={() => void runTombstonePurge()}
+            >
+              Очистить старые удаления ({health.oldTombstones})
             </button>
           )}
           <a className="settings-button secondary" href="#/trash">

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { createVault, openVault } from '../crypto/vault'
+import { purgeOldTombstones } from '../storage'
 import { db } from '../storage/db'
 import { createController, defaultConfig } from './controller'
 import type { Config, ConfigStore, Controller, SyncState } from './controller'
@@ -13,6 +14,8 @@ import { dexieLocalStore, forgetSyncState } from './localStore'
 import { recordSyncHistory } from './deviceName'
 import { folderStore, getSelectedFolderHandle } from './folderStore'
 import { AuthError } from './google'
+import { githubGistStore, loadGitHubSyncConfig, saveGitHubSyncConfig } from './github'
+import { loadS3Config, s3Store } from './s3'
 import { getSyncProvider, noopAuth, SYNC_PROVIDER_LABELS } from './transport'
 import { loadWebDavConfig, webdavStore } from './webdav'
 
@@ -114,6 +117,23 @@ function connect() {
       remote: folderStore(handle),
     }
   }
+  if (provider === 's3') {
+    const cfg = loadS3Config()
+    return {
+      auth: noopAuth(),
+      remote: s3Store(cfg),
+    }
+  }
+  if (provider === 'github') {
+    const cfg = loadGitHubSyncConfig()
+    return {
+      auth: noopAuth(),
+      remote: githubGistStore({
+        ...cfg,
+        onGistId: (gistId) => saveGitHubSyncConfig({ ...loadGitHubSyncConfig(), gistId }),
+      }),
+    }
+  }
 
   // В установленном приложении Android вход идёт через системный браузер, в браузере через окно Google
   const auth = isNativeApp()
@@ -174,8 +194,10 @@ export function startSync() {
   })
   window.addEventListener('online', () => void sync.syncNow())
   let prevKind = sync.getState().status.kind
+  const TOMBSTONE_GC_KEY = 'sbTombstoneGcAt'
+  const SEVEN_DAYS_MS = 7 * 24 * 60 * 60_000
   sync.subscribe(() => {
-    const st = sync.getState().status
+    const { status: st, pending } = sync.getState()
     if (st.kind !== prevKind) {
       if (prevKind === 'syncing' && st.kind === 'idle') {
         recordSyncHistory({
@@ -183,6 +205,17 @@ export function startSync() {
           ok: true,
           note: 'Синхронизация завершена',
         })
+        if (pending === 0) {
+          try {
+            const lastGc = Number(globalThis.localStorage?.getItem(TOMBSTONE_GC_KEY) ?? '0')
+            if (!Number.isFinite(lastGc) || Date.now() - lastGc >= SEVEN_DAYS_MS) {
+              globalThis.localStorage?.setItem(TOMBSTONE_GC_KEY, String(Date.now()))
+              void purgeOldTombstones()
+            }
+          } catch {
+            // игнорируем ограничения хранилища
+          }
+        }
       } else if (prevKind === 'syncing' && st.kind === 'error') {
         recordSyncHistory({
           provider: SYNC_PROVIDER_LABELS[getSyncProvider()],

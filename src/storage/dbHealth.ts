@@ -181,3 +181,42 @@ export async function repairDatabase(): Promise<DbRepairResult> {
     totalFixed: fixedOrphanLinks + fixedDuplicateLinks + fixedInvalidEvents + fixedCardNames,
   }
 }
+
+export interface TombstonePurgeResult {
+  notes: number
+  cards: number
+  links: number
+  total: number
+}
+
+// Физически удаляет устаревшие маркеры удаления (старше maxAgeDays), чтобы БД и снимки не пухли
+export async function purgeOldTombstones(
+  now = Date.now(),
+  maxAgeDays = 90,
+): Promise<TombstonePurgeResult> {
+  const cutoff = now - maxAgeDays * 24 * 60 * 60_000
+  let notesCount = 0
+  let cardsCount = 0
+  let linksCount = 0
+
+  await db.transaction('rw', db.notes, db.cards, db.links, async () => {
+    const [oldNotes, oldCards, oldLinks] = await Promise.all([
+      db.notes.filter((n) => n.deletedAt !== null && n.deletedAt < cutoff).toArray(),
+      db.cards.filter((c) => c.deletedAt !== null && c.deletedAt < cutoff).toArray(),
+      db.links.filter((l) => l.deletedAt !== null && l.deletedAt < cutoff).toArray(),
+    ])
+    notesCount = oldNotes.length
+    cardsCount = oldCards.length
+    linksCount = oldLinks.length
+    if (notesCount > 0) await db.notes.bulkDelete(oldNotes.map((n) => n.id))
+    if (cardsCount > 0) await db.cards.bulkDelete(oldCards.map((c) => c.id))
+    if (linksCount > 0) await db.links.bulkDelete(oldLinks.map((l) => l.id))
+  })
+
+  return {
+    notes: notesCount,
+    cards: cardsCount,
+    links: linksCount,
+    total: notesCount + cardsCount + linksCount,
+  }
+}

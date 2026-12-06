@@ -26,6 +26,7 @@ import {
   upcomingNotes,
 } from './planning'
 import { foldedFor } from './search'
+import { NoteSearchIndex } from './searchIndex'
 import {
   BUILTIN_PRESETS,
   clearSearchHistory,
@@ -57,6 +58,8 @@ import { useCardFeed, useCards, useNoteCards } from './useCards'
 import { useNotes } from './useNotes'
 import { useNow } from './useNow'
 import './Feed.css'
+
+const feedSearchIndex = new NoteSearchIndex()
 
 const SCOPE_OPTIONS: { value: FeedScope; label: string }[] = [
   { value: 'all', label: 'Все' },
@@ -194,7 +197,13 @@ export default function Feed() {
   const allTags = useMemo(() => collectAllTags(notes ?? []), [notes])
   const shown = useMemo(() => {
     if (!notes || !linkedReady) return null
-    const filtered = filterNotes(notes, filters, (n) =>
+    let source = notes
+    if (filters.words.length > 0 && filters.advanced?.exclude.length === 0) {
+      feedSearchIndex.sync(notes)
+      const candidates = feedSearchIndex.queryCandidates(filters.words)
+      if (candidates) source = notes.filter((n) => candidates.has(n.id))
+    }
+    const filtered = filterNotes(source, filters, (n) =>
       foldedFor(n.id, n.rev, `${n.title ?? ''} ${n.text}`),
     )
     return sortFeedNotes(filtered, sort)

@@ -4,6 +4,7 @@ import { useSync, sync } from './sync'
 import {
   lastAtText,
   popoverStatusText,
+  progressText,
   visualLabel,
   visualState,
   visualTitle,
@@ -18,7 +19,7 @@ export default function SyncIndicator({
   hidden?: boolean
   inline?: boolean
 }) {
-  const { status, pending, lastAt } = useSync()
+  const { status, pending, lastAt, progress } = useSync()
   const [open, setOpen] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
 
@@ -46,7 +47,8 @@ export default function SyncIndicator({
   }
 
   const vState = visualState(status)
-  const label = visualLabel(vState)
+  const progLabel = status.kind === 'syncing' ? progressText(progress) : null
+  const label = progLabel ?? visualLabel(vState)
   const title = visualTitle(status)
   const canSyncNow = status.kind !== 'signin' && status.kind !== 'password'
 
@@ -67,7 +69,7 @@ export default function SyncIndicator({
 
       {open && (
         <div className="sync-popover" role="dialog" aria-label="Состояние синхронизации">
-          <p className="sync-popover-status">{popoverStatusText(status, pending)}</p>
+          <p className="sync-popover-status">{progLabel ?? popoverStatusText(status, pending)}</p>
           <dl className="sync-popover-meta">
             <div>
               <dt>Последний обмен</dt>

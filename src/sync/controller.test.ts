@@ -696,6 +696,31 @@ describe('данные вернулись в обе стороны', () => {
         .sort(),
     ).toEqual(['правка A', 'правка B'])
   })
+
+  it('смена пароля шифрования сохраняет записи, историю и отклоняет неверный текущий пароль', async () => {
+    const remote = new MemoryRemote()
+    const a = rig(remote, 'a')
+    a.local.addNote('n1', 'важная запись')
+    await connect(a, 'старый пароль')
+    a.local.editNote('n1', { text: 'важная запись v2' })
+    await a.controller.syncNow()
+
+    await expect(a.controller.changePassword('неверный', 'новый пароль', true)).rejects.toThrow()
+
+    await a.controller.changePassword('старый пароль', 'новый пароль', true)
+    expect(status(a)).toBe('idle')
+    expect(a.local.alive().map((n) => n.text)).toEqual(['важная запись v2'])
+
+    const integrity = await a.controller.verifyIntegrity()
+    expect(integrity.corrupted).toEqual([])
+    expect(integrity.verified).toBeGreaterThan(0)
+
+    const fresh = rig(remote, 'c')
+    await expect(fresh.controller.beginConnect()).resolves.toEqual({ needs: 'enter' })
+    await expect(fresh.controller.finishConnect('старый пароль', true)).rejects.toThrow()
+    await fresh.controller.finishConnect('новый пароль', true)
+    expect(fresh.local.alive().map((n) => n.text)).toEqual(['важная запись v2'])
+  })
 })
 
 // Чтобы типы использовались и проверялись

@@ -54,8 +54,8 @@ export {
   watchCardStats,
 } from './links'
 export type { CardOfNote, CardFeedEntry, CardStats, RelatedCard } from './links'
-export { diagnoseDatabase, repairDatabase } from './dbHealth'
-export type { DbHealthReport, DbRepairResult } from './dbHealth'
+export { diagnoseDatabase, repairDatabase, purgeOldTombstones } from './dbHealth'
+export type { DbHealthReport, DbRepairResult, TombstonePurgeResult } from './dbHealth'
 export {
   listConflictCopies,
   watchConflictCopies,
@@ -77,7 +77,7 @@ export {
   EXPORT_FORMAT,
   EXPORT_VERSION,
 } from './backup'
-export type { ExportFile, ParsedExport, ParseResult, ImportReport } from './backup'
+export type { ExportFile, ExportOptions, ParsedExport, ParseResult, ImportReport } from './backup'
 export { deleteAllData } from './wipe'
 export { eventAt, formatMinute, describeEvent, MONTHS_OF } from './time'
 export {

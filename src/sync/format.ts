@@ -1,5 +1,6 @@
-import { openEnvelope, seal, VaultError } from '../crypto/vault'
+import { VaultError } from '../crypto/vault'
 import type { Envelope } from '../crypto/vault'
+import { openEnvelopeOffThread, sealOffThread } from '../crypto/workerPool'
 import { readRemoteCard, readRemoteLink, readRemoteNote } from '../storage'
 import type { Codec, FileKind, Payload, SyncObject } from './types'
 
@@ -151,7 +152,7 @@ export function makeCodec(key: CryptoKey): Codec {
       const raw = new TextEncoder().encode(JSON.stringify(wire))
       const compressed = hasCompression()
       const bytes = compressed ? await compress(raw) : raw
-      const envelope = await seal(
+      const envelope = await sealOffThread(
         key,
         bytes,
         aadFor(payload.kind, payload.deviceId, payload.seq, compressed),
@@ -171,7 +172,7 @@ export function makeCodec(key: CryptoKey): Codec {
       const compressed = (envelope as { z?: unknown } | null)?.z === 1
       if (compressed && !hasCompression())
         throw new VaultError('unsupported', 'Сжатие не поддерживается этим браузером')
-      const bytes = await openEnvelope(
+      const bytes = await openEnvelopeOffThread(
         key,
         envelope as Envelope,
         aadFor(parsed.kind, parsed.deviceId, parsed.seq, compressed),

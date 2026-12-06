@@ -1,8 +1,8 @@
 import { VaultError } from '../crypto/vault'
 import type { VaultMeta } from '../crypto/vault'
 import { DriveError } from './drive'
-import { runSync, resendAll } from './engine'
-import type { SyncProblem, SyncResult } from './engine'
+import { runSync, resendAll, verifyRemoteIntegrity } from './engine'
+import type { CloudIntegrityReport, SyncProblem, SyncProgress, SyncResult } from './engine'
 import { META_NAME, makeCodec } from './format'
 import { AuthError } from './google'
 import type { Auth } from './google'
@@ -63,6 +63,7 @@ export interface SyncState {
   pending: number // сколько объектов ждёт отправки
   problems: SyncProblem[] // файлы, которые не удалось прочитать в последнем круге
   remember: boolean
+  progress: SyncProgress | null
 }
 
 export type ConnectStep = { needs: 'create' } | { needs: 'enter' }
@@ -93,6 +94,10 @@ export interface Controller {
   setRemember(remember: boolean): Promise<'ok' | 'needs-password' | 'unsupported'>
   // Отправить всё местное заново одним снимком
   resend(): Promise<void>
+  // Сменить пароль шифрования облака без потери записей и истории
+  changePassword(currentPassword: string, nextPassword: string, remember: boolean): Promise<void>
+  // Проверить целостность всех зашифрованных файлов в облаке
+  verifyIntegrity(): Promise<CloudIntegrityReport>
   // Включается при открытии приложения
   start(): Promise<void>
   stop(): void
@@ -111,6 +116,7 @@ export function createController(deps: ControllerDeps): Controller {
     pending: 0,
     problems: [],
     remember: true,
+    progress: null,
   }
   const listeners = new Set<() => void>()
   let connection: { remote: RemoteStore; auth: Auth } | null = null
@@ -266,6 +272,7 @@ export function createController(deps: ControllerDeps): Controller {
       return
     }
     setStatus({ kind: 'syncing' })
+    set({ progress: null })
     try {
       const { remote } = link()
       const result: SyncResult = await runSync({
@@ -274,6 +281,7 @@ export function createController(deps: ControllerDeps): Controller {
         codec: makeCodec(k),
         now,
         inspect,
+        onProgress: (progress) => set({ progress }),
       })
       // Все файлы не расшифровались: чужой пароль или хранилище пересоздано
       const unreadable =
@@ -281,13 +289,14 @@ export function createController(deps: ControllerDeps): Controller {
         result.errors.every((e) => e.code === 'bad-file') &&
         result.pulled === 0
       if (unreadable) {
-        set({ problems: result.errors })
+        set({ problems: result.errors, progress: null })
         setStatus({ kind: 'password', reason: 'changed' })
       } else {
-        set({ problems: result.errors, lastAt: now() })
+        set({ problems: result.errors, lastAt: now(), progress: null })
         setStatus({ kind: 'idle' })
       }
     } catch (error) {
+      set({ progress: null })
       setStatus(failure(error))
     }
     await refreshPending()
@@ -449,6 +458,52 @@ export function createController(deps: ControllerDeps): Controller {
         setStatus(failure(error))
       }
       await refreshPending()
+    },
+
+    async changePassword(currentPassword, nextPassword, remember) {
+      const { remote, auth } = link()
+      await auth.token(true)
+      const oldFiles = await remote.list()
+      const found = await readMeta(oldFiles)
+      if (!found) throw new VaultMissing('Файл хранилища пропал с Диска')
+
+      // Проверяем старый пароль до любых изменений в облаке и забираем свежие данные
+      const oldKey = await deps.vault.open(found.meta, currentPassword)
+      await runSync({
+        local: guardedLocal,
+        remote,
+        codec: makeCodec(oldKey),
+        now,
+      })
+
+      const refreshedFiles = await remote.list()
+      const created = await deps.vault.create(nextPassword)
+      const metaFile = await remote.create(META_NAME, JSON.stringify(created.meta))
+      await deps.forgetSyncState()
+      await finish(created.key, created.meta.salt, metaFile.id, remember)
+
+      await resendAll({ local: guardedLocal, remote, codec: makeCodec(created.key), now })
+      for (const f of refreshedFiles) {
+        if (f.id === metaFile.id) continue
+        await remote.delete(f.id)
+      }
+      set({ lastAt: now(), problems: [], progress: null })
+      setStatus({ kind: 'idle' })
+      await refreshPending()
+    },
+
+    async verifyIntegrity() {
+      const k = await loadKey()
+      if (!k) throw new VaultError('wrong-password', 'Сначала введите пароль синхронизации')
+      const report = await verifyRemoteIntegrity({
+        local: guardedLocal,
+        remote: remoteOf(),
+        codec: makeCodec(k),
+        now,
+        onProgress: (progress) => set({ progress }),
+      })
+      set({ progress: null, problems: report.corrupted })
+      return report
     },
 
     async start() {

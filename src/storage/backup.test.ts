@@ -682,4 +682,35 @@ describe('версии и копии при конфликте в файле', (
     expect(await exportData(new Date(2026, 0, 1))).toEqual(before)
     expect((await db.notes.get(note.id))?.conflictOf).toBe('другая-запись')
   })
+
+  it('инкрементальная выгрузка (since) и расширенное превью импорта с новыми и спорными записями', async () => {
+    const oldNote = await createNote('старая запись')
+    const cutoff = Date.now() + 100
+    await db.notes.update(oldNote.id, { updatedAt: cutoff - 500 })
+
+    const freshNote = await createNote('свежая запись')
+    await db.notes.update(freshNote.id, { updatedAt: cutoff + 500 })
+
+    const delta = await exportData(new Date(2026, 0, 2), { since: cutoff })
+    expect(delta.notes.map((n) => n.id)).toEqual([freshNote.id])
+
+    const incoming = parseOk(
+      file({
+        notes: [
+          noteRaw({ id: 'new-1', text: 'новая из файла' }),
+          noteRaw({ id: freshNote.id, text: 'другая версия текста' }),
+        ],
+        cards: [cardRaw({ id: 'new-c1', name: 'Новый контакт' })],
+      }),
+    )
+    const preview = await importData(incoming, { commit: false })
+    expect(preview.preview?.addedNotes).toEqual([{ id: 'new-1', text: 'новая из файла' }])
+    expect(preview.preview?.addedCards).toEqual(['Новый контакт'])
+    expect(preview.preview?.conflictNotes).toHaveLength(1)
+    expect(preview.preview?.conflictNotes[0]).toMatchObject({
+      id: freshNote.id,
+      localText: 'свежая запись',
+      incomingText: 'другая версия текста',
+    })
+  })
 })

@@ -1,6 +1,7 @@
 import { VaultError, passwordStrength } from '../crypto/vault'
 import { UNITS, withUnit } from '../plural'
 import type { Status } from './controller'
+import type { SyncProgress } from './engine'
 import { explainHttp400 } from './diagnostics'
 import { DriveError } from './drive'
 import { AuthError } from './google'
@@ -58,6 +59,12 @@ export function popoverStatusText(status: Status, pending: number): string {
     case 'error':
       return status.message || 'Не удалось обменяться данными'
   }
+}
+
+export function progressText(progress: SyncProgress | null): string | null {
+  if (!progress || progress.total <= 0) return null
+  const verb = progress.phase === 'pull' ? 'Получение' : 'Отправка'
+  return `${verb} ${progress.done} из ${progress.total}`
 }
 
 // Визуальное состояние для понятного значка: синхронизировано, идёт, ошибка, нет связи, выключено

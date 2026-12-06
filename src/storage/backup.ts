@@ -31,17 +31,40 @@ export interface ExportFile {
   links: Link[]
 }
 
+export interface ExportOptions {
+  since?: number
+}
+
 // Выгрузка только живых объектов: то, что человек удалил, в копию не попадает.
-// Связь попадает, если живы и запись, и карточка.
-export async function exportData(now: Date = new Date()): Promise<ExportFile> {
+// Связь попадает, если живы и запись, и карточка. При заданном since выгружается инкремент.
+export async function exportData(
+  now: Date = new Date(),
+  options?: ExportOptions,
+): Promise<ExportFile> {
+  const since = options?.since
   return db.transaction('r', db.notes, db.cards, db.links, async () => {
-    const notes = await db.notes.filter((n) => n.deletedAt === null).toArray()
-    const cards = await db.cards.filter((c) => c.deletedAt === null).toArray()
+    const allNotes = await db.notes.filter((n) => n.deletedAt === null).toArray()
+    const allCards = await db.cards.filter((c) => c.deletedAt === null).toArray()
+    const notes = since === undefined ? allNotes : allNotes.filter((n) => n.updatedAt >= since)
     const noteIds = new Set(notes.map((n) => n.id))
-    const cardIds = new Set(cards.map((c) => c.id))
+    const allLiveCardIds = new Set(allCards.map((c) => c.id))
+
     const links = await db.links
-      .filter((l) => l.deletedAt === null && noteIds.has(l.ownerId) && cardIds.has(l.cardId))
+      .filter(
+        (l) =>
+          l.deletedAt === null &&
+          noteIds.has(l.ownerId) &&
+          allLiveCardIds.has(l.cardId) &&
+          (since === undefined || l.updatedAt >= since || noteIds.has(l.ownerId)),
+      )
       .toArray()
+
+    const linkedCardIds = new Set(links.map((l) => l.cardId))
+    const cards =
+      since === undefined
+        ? allCards
+        : allCards.filter((c) => c.updatedAt >= since || linkedCardIds.has(c.id))
+
     notes.sort((a, b) =>
       a.event.from === b.event.from
         ? b.createdAt - a.createdAt
@@ -400,6 +423,12 @@ export function parseExport(raw: string): ParseResult {
 
 // ---------- загрузка в базу ----------
 
+export interface ImportPreviewDetails {
+  addedNotes: { id: string; text: string }[]
+  conflictNotes: { id: string; localText: string; incomingText: string }[]
+  addedCards: string[]
+}
+
 export interface ImportReport {
   notes: { added: number; existing: number; deleted: number }
   cards: { added: number; existing: number; deleted: number }
@@ -407,6 +436,7 @@ export interface ImportReport {
   links: { added: number; existing: number; orphaned: number }
   invalid: number
   duplicates: number
+  preview?: ImportPreviewDetails
 }
 
 interface Found {
@@ -448,8 +478,21 @@ export async function importData(
   }
 
   return db.transaction('rw', db.notes, db.cards, db.links, async () => {
-    const notes = split(data.notes, await db.notes.bulkGet(data.notes.map((n) => n.id)))
+    const existingNotes = await db.notes.bulkGet(data.notes.map((n) => n.id))
+    const notes = split(data.notes, existingNotes)
     const cards = split(data.cards, await db.cards.bulkGet(data.cards.map((c) => c.id)))
+
+    const conflictNotes: ImportPreviewDetails['conflictNotes'] = []
+    data.notes.forEach((incoming, i) => {
+      const local = existingNotes[i]
+      if (local && local.deletedAt === null && local.text.trim() !== incoming.text.trim()) {
+        conflictNotes.push({
+          id: incoming.id,
+          localText: local.text,
+          incomingText: incoming.text,
+        })
+      }
+    })
 
     // Живые записи и карточки после загрузки: были живыми или добавляются сейчас
     const aliveNotes = new Set(notes.add.map((n) => n.id))
@@ -486,6 +529,11 @@ export async function importData(
       },
       invalid,
       duplicates,
+      preview: {
+        addedNotes: notes.add.map((n) => ({ id: n.id, text: n.title || n.text })),
+        conflictNotes,
+        addedCards: cards.add.map((c) => c.name),
+      },
     }
   })
 }

@@ -7,6 +7,7 @@ import {
   describeError,
   lastAtText,
   popoverStatusText,
+  progressText,
   statusText,
   visualLabel,
   visualState,
@@ -81,6 +82,9 @@ describe('тексты состояния', () => {
     expect(popoverStatusText({ kind: 'offline' }, 3)).toBe('Ждёт сети — 3 правки')
     expect(popoverStatusText({ kind: 'offline' }, 0)).toContain('Ждёт сети')
     expect(popoverStatusText({ kind: 'off' }, 0)).toBe('Синхронизация выключена')
+    expect(progressText({ phase: 'push', done: 3, total: 10 })).toBe('Отправка 3 из 10')
+    expect(progressText({ phase: 'pull', done: 1, total: 4 })).toBe('Получение 1 из 4')
+    expect(progressText(null)).toBeNull()
   })
 })
 

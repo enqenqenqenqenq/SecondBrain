@@ -1,6 +1,14 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { createVault } from '../crypto/vault'
-import { KEEP_DAYS, SEGMENT_SIZE, SNAPSHOT_AFTER, resendAll, runSync } from './engine'
+import {
+  KEEP_DAYS,
+  SEGMENT_SIZE,
+  SNAPSHOT_AFTER,
+  resendAll,
+  runSync,
+  verifyRemoteIntegrity,
+} from './engine'
+import type { SyncProgress } from './engine'
 import { decompress, makeCodec, parseName } from './format'
 import { fromBase64 } from '../crypto/vault'
 import { MemoryLocal, MemoryRemote, advanceTime, currentTime } from './testing'
@@ -417,6 +425,54 @@ describe('что видит Диск', () => {
       // если бы текст только сжали, он бы развернулся обратно
       await expect(decompress(fromBase64(envelope.data))).rejects.toThrow()
     }
+  })
+
+  it('сообщает прогресс передачи и проверяет целостность облака', async () => {
+    const a = device('a')
+    const remote = new MemoryRemote()
+    a.addNote('n1', 'раз')
+    a.addNote('n2', 'два')
+    const progressEvents: SyncProgress[] = []
+    await runSync({
+      local: a,
+      remote,
+      codec,
+      now: currentTime,
+      onProgress: (p) => progressEvents.push(p),
+    })
+    expect(
+      progressEvents.some((p) => p.phase === 'push' && p.done === p.total && p.total > 0),
+    ).toBe(true)
+
+    const reportNoMeta = await verifyRemoteIntegrity({
+      local: a,
+      remote,
+      codec,
+      now: currentTime,
+    })
+    expect(reportNoMeta.hasMeta).toBe(false)
+    await remote.create('meta.json', '{"v":1}')
+
+    const cleanReport = await verifyRemoteIntegrity({
+      local: a,
+      remote,
+      codec,
+      now: currentTime,
+    })
+    expect(cleanReport.hasMeta).toBe(true)
+    expect(cleanReport.totalFiles).toBeGreaterThan(0)
+    expect(cleanReport.verified).toBe(cleanReport.totalFiles)
+    expect(cleanReport.corrupted).toEqual([])
+
+    const snapId = remote.files.keys().next().value!
+    remote.files.get(snapId)!.content = '{"v":1,"iv":"broken","data":"bad"}'
+    const brokenReport = await verifyRemoteIntegrity({
+      local: a,
+      remote,
+      codec,
+      now: currentTime,
+    })
+    expect(brokenReport.corrupted).toHaveLength(1)
   })
 
   it('а имена файлов говорят только об устройстве и номере', async () => {

@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
 import { addedTotal, backupFileName, describeAdded, previewLines } from './backupText'
-import { dismissBackupReminder, markBackupDone, shouldRemindBackup } from './backupReminder'
+import {
+  dismissBackupReminder,
+  getLastBackupAt,
+  markBackupDone,
+  shouldRemindBackup,
+} from './backupReminder'
 import { isSbrainPackage, openSbrainPackage, sealSbrainPackage } from './crypto/sbrainPackage'
 import { passwordStrength } from './crypto/vault'
 import { download } from './download'
@@ -19,7 +24,7 @@ interface Pending {
   data: ParsedExport
   report: ImportReport
 }
-type PassDialog = { mode: 'export' } | { mode: 'import'; raw: string } | null
+type PassDialog = { mode: 'export'; delta?: boolean } | { mode: 'import'; raw: string } | null
 
 export default function Backup() {
   const [message, setMessage] = useState<Message>(null)
@@ -50,11 +55,11 @@ export default function Backup() {
     if (!passDialog && el.open) el.close()
   }, [passDialog])
 
-  function openExportSbrain() {
+  function openExportSbrain(delta = false) {
     setPass('')
     setPassRepeat('')
     setPassError('')
-    setPassDialog({ mode: 'export' })
+    setPassDialog({ mode: 'export', delta })
   }
 
   async function save(kind: 'json' | 'txt') {
@@ -96,18 +101,34 @@ export default function Backup() {
       setBusy(true)
       try {
         const now = new Date()
-        const file = await exportData(now)
+        const since = passDialog.delta
+          ? (getLastBackupAt() ?? now.getTime() - 7 * 86_400_000)
+          : undefined
+        const file = await exportData(now, since !== undefined ? { since } : undefined)
         if (file.notes.length === 0 && file.cards.length === 0) {
           setPassDialog(null)
-          setMessage({ kind: 'ok', text: 'Пока нечего сохранять' })
+          setMessage({
+            kind: 'ok',
+            text: passDialog.delta
+              ? 'Новых изменений с прошлой копии нет'
+              : 'Пока нечего сохранять',
+          })
           return
         }
         const packed = await sealSbrainPackage(file, pass)
-        const baseName = backupFileName(now, 'json').replace(/\.json$/, '.sbrain')
+        const baseName = backupFileName(now, 'json').replace(
+          /\.json$/,
+          passDialog.delta ? '-delta.sbrain' : '.sbrain',
+        )
         download(packed, baseName, 'application/octet-stream')
         markBackupDone(now.getTime())
         setPassDialog(null)
-        setMessage({ kind: 'ok', text: 'Зашифрованный файл .sbrain сохранён' })
+        setMessage({
+          kind: 'ok',
+          text: passDialog.delta
+            ? 'Инкрементальный файл изменений сохранён'
+            : 'Зашифрованный файл .sbrain сохранён',
+        })
       } catch (e) {
         setPassError(describeError(e))
       } finally {
@@ -222,9 +243,17 @@ export default function Backup() {
           type="button"
           className="settings-button"
           disabled={busy}
-          onClick={openExportSbrain}
+          onClick={() => openExportSbrain(false)}
         >
           Сохранить зашифрованный (.sbrain)
+        </button>
+        <button
+          type="button"
+          className="settings-button secondary"
+          disabled={busy}
+          onClick={() => openExportSbrain(true)}
+        >
+          Только новые изменения (.sbrain)
         </button>
         <button
           type="button"
@@ -335,6 +364,30 @@ export default function Backup() {
         <h2 id="import-title">Загрузить данные из файла?</h2>
         <div className="backup-lines">
           {pending && previewLines(pending.report).map((line) => <p key={line}>{line}</p>)}
+          {pending?.report.preview && pending.report.preview.addedNotes.length > 0 && (
+            <details className="sync-more">
+              <summary>Новые записи ({pending.report.preview.addedNotes.length})</summary>
+              <ul>
+                {pending.report.preview.addedNotes.slice(0, 8).map((n) => (
+                  <li key={n.id}>{n.text.slice(0, 70)}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {pending?.report.preview && pending.report.preview.conflictNotes.length > 0 && (
+            <details className="sync-more">
+              <summary>
+                Спорные записи с разным текстом ({pending.report.preview.conflictNotes.length})
+              </summary>
+              <ul>
+                {pending.report.preview.conflictNotes.slice(0, 5).map((c) => (
+                  <li key={c.id}>
+                    У вас: «{c.localText.slice(0, 40)}» ↔ В файле: «{c.incomingText.slice(0, 40)}»
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </div>
         <div className="confirm-actions">
           <button type="button" onClick={cancel}>

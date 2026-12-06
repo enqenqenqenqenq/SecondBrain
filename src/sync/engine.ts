@@ -12,6 +12,12 @@ export const SNAPSHOT_EVERY_DAYS = 30
 export const KEEP_DAYS = 7 // сколько дней живут файлы, охваченные снимком
 const DAY = 24 * 3600 * 1000
 
+export interface SyncProgress {
+  phase: 'pull' | 'push'
+  done: number
+  total: number
+}
+
 export interface SyncDeps {
   local: LocalStore
   remote: RemoteStore
@@ -20,6 +26,7 @@ export interface SyncDeps {
   // Вызывается сразу после списка файлов. Если бросает ошибку, круг прерывается до чтения и записи.
   // Так хранилище, созданное заново или повреждённое, замечается до того, как мы что-то отправим.
   inspect?: (files: RemoteFile[]) => Promise<void>
+  onProgress?: (progress: SyncProgress) => void
 }
 
 export interface SyncResult {
@@ -86,9 +93,25 @@ export async function runSync(deps: SyncDeps): Promise<SyncResult> {
   }
 
   // ---------- 1. получить ----------
+  const pendingSnaps = [...snapshots]
+    .filter((snap) => !meta.snapshots.includes(snap.file.name))
+    .sort((a, b) => a.seq - b.seq)
+
+  const byDevice = new Map<string, typeof segments>()
+  for (const s of segments) {
+    if (s.deviceId === own) continue
+    byDevice.set(s.deviceId, [...(byDevice.get(s.deviceId) ?? []), s])
+  }
+  const pendingSegCount = [...byDevice.entries()].reduce((acc, [device, list]) => {
+    const cursor = meta.cursor[device] ?? 0
+    return acc + list.filter((s) => s.seq > cursor).length
+  }, 0)
+  const pullTotal = pendingSnaps.length + pendingSegCount
+  let pullDone = 0
+  if (pullTotal > 0) deps.onProgress?.({ phase: 'pull', done: 0, total: pullTotal })
+
   // Снимки по времени, самый старый первым. Применение любого файла безопасно повторять.
-  for (const snap of [...snapshots].sort((a, b) => a.seq - b.seq)) {
-    if (meta.snapshots.includes(snap.file.name)) continue
+  for (const snap of pendingSnaps) {
     try {
       const payload = await codec.decode(snap.file.name, await remote.read(snap.file.id))
       const report = await local.applyRemote(payload.objects)
@@ -105,14 +128,11 @@ export async function runSync(deps: SyncDeps): Promise<SyncResult> {
     } catch (error) {
       problem(snap.file.name, error)
     }
+    pullDone++
+    deps.onProgress?.({ phase: 'pull', done: pullDone, total: pullTotal })
   }
 
   // Чужие сегменты по возрастанию номера. Дальше первой ошибки у устройства не идём, чтобы не пропустить файл.
-  const byDevice = new Map<string, typeof segments>()
-  for (const s of segments) {
-    if (s.deviceId === own) continue
-    byDevice.set(s.deviceId, [...(byDevice.get(s.deviceId) ?? []), s])
-  }
   for (const [device, list] of byDevice) {
     for (const seg of list.sort((a, b) => a.seq - b.seq)) {
       const cursor = meta.cursor[device] ?? 0
@@ -139,6 +159,8 @@ export async function runSync(deps: SyncDeps): Promise<SyncResult> {
         problem(seg.file.name, error)
         break
       }
+      pullDone++
+      deps.onProgress?.({ phase: 'pull', done: pullDone, total: pullTotal })
     }
   }
 
@@ -146,12 +168,17 @@ export async function runSync(deps: SyncDeps): Promise<SyncResult> {
   const remoteEmpty = segments.length === 0 && snapshots.length === 0
   const dirty = await local.collectDirty()
   if (remoteEmpty && dirty.length > 0) {
+    deps.onProgress?.({ phase: 'push', done: 0, total: 1 })
     // Первое подключение: Диск пуст, всё местное уходит одним снимком
     await uploadSnapshot(deps, meta, await local.allObjects(), now())
     result.pushed += dirty.length
     result.snapshot = true
+    deps.onProgress?.({ phase: 'push', done: 1, total: 1 })
   } else if (dirty.length > 0) {
-    for (const part of chunks(dirty, SEGMENT_SIZE)) {
+    const parts = chunks(dirty, SEGMENT_SIZE)
+    let pushDone = 0
+    deps.onProgress?.({ phase: 'push', done: 0, total: parts.length })
+    for (const part of parts) {
       const counter = meta.counter + 1
       const name = segmentName(own, counter)
       const content = await codec.encode(name, {
@@ -167,6 +194,8 @@ export async function runSync(deps: SyncDeps): Promise<SyncResult> {
       meta.counter = counter
       await save()
       result.pushed += part.length
+      pushDone++
+      deps.onProgress?.({ phase: 'push', done: pushDone, total: parts.length })
     }
   }
 
@@ -259,6 +288,51 @@ export async function resendAll(deps: SyncDeps): Promise<void> {
   )
   meta.counter = Math.max(meta.counter, ownMax)
   await uploadSnapshot(deps, meta, await deps.local.allObjects(), (deps.now ?? Date.now)())
+}
+
+export interface CloudIntegrityReport {
+  totalFiles: number
+  verified: number
+  corrupted: SyncProblem[]
+  hasMeta: boolean
+}
+
+// Проверяет целостность и расшифровку всех файлов облачной синхронизации без изменения данных
+export async function verifyRemoteIntegrity(deps: SyncDeps): Promise<CloudIntegrityReport> {
+  const files = await deps.remote.list()
+  const hasMeta = files.some((f) => f.name === META_NAME)
+  const syncFiles = files.filter((f) => parseName(f.name) !== null)
+  const corrupted: SyncProblem[] = []
+  let verified = 0
+
+  for (let i = 0; i < syncFiles.length; i++) {
+    const file = syncFiles[i]
+    deps.onProgress?.({ phase: 'pull', done: i, total: syncFiles.length })
+    try {
+      await deps.codec.decode(file.name, await deps.remote.read(file.id))
+      verified++
+    } catch (error) {
+      const code =
+        error instanceof VaultError && (error.code === 'bad-file' || error.code === 'newer-version')
+          ? error.code
+          : 'other'
+      corrupted.push({
+        file: file.name,
+        code,
+        message: error instanceof Error ? error.message : String(error),
+      })
+    }
+  }
+  if (syncFiles.length > 0) {
+    deps.onProgress?.({ phase: 'pull', done: syncFiles.length, total: syncFiles.length })
+  }
+
+  return {
+    totalFiles: syncFiles.length,
+    verified,
+    corrupted,
+    hasMeta,
+  }
 }
 
 export { emptyMeta }
