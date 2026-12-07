@@ -18,9 +18,32 @@
   box-shadow: 0 8px 24px rgb(0 0 0 / 28%);
 }
 
+.pwa-update-main {
+  display: flex;
+  flex: 1 1 180px;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
 .pwa-update-text {
   font-size: 14px;
   font-weight: 600;
+}
+
+.pwa-update-progress {
+  width: 100%;
+  height: 6px;
+  overflow: hidden;
+  background: rgb(255 255 255 / 18%);
+  border-radius: 999px;
+}
+
+.pwa-update-progress-bar {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+  transition: width 120ms linear;
 }
 
 .pwa-update-actions {

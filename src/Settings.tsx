@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
-import { checkForAppUpdate, openUpdateDownload } from './appUpdater'
-import type { AppUpdateInfo } from './appUpdater'
+import {
+  cancelInAppUpdate,
+  checkForAppUpdate,
+  formatMb,
+  openUpdateDownload,
+  startInAppUpdate,
+  subscribeUpdateProgress,
+} from './appUpdater'
+import type { AppUpdateInfo, UpdateDownloadProgress } from './appUpdater'
 import Backup from './Backup'
 import { CONFIRM_COPY, SCREEN_TITLES, TOOLTIPS } from './copy'
 import { UNITS, withUnit } from './plural'
@@ -98,6 +105,27 @@ export default function Settings() {
   const [checkingUpdate, setCheckingUpdate] = useState(false)
   const [updateMsg, setUpdateMsg] = useState('')
   const [availableUpdate, setAvailableUpdate] = useState<AppUpdateInfo | null>(null)
+  const [updateDownload, setUpdateDownload] = useState<UpdateDownloadProgress | null>(null)
+
+  useEffect(() => {
+    return subscribeUpdateProgress((p) => {
+      if (p.state === 'cancelled') {
+        setUpdateDownload(null)
+        setUpdateMsg('Загрузка обновления отменена.')
+        return
+      }
+      setUpdateDownload(p)
+      if (p.state === 'permission_needed') {
+        setUpdateMsg(p.message || 'Разрешите установку приложений из этого источника.')
+      } else if (p.state === 'permission_denied') {
+        setUpdateMsg(p.message || 'Нужно разрешение на установку приложений.')
+      } else if (p.state === 'ready') {
+        setUpdateMsg('Файл скачан — открыто системное окно установки.')
+      } else if (p.state === 'error') {
+        setUpdateMsg(p.message || 'Не удалось скачать файл обновления.')
+      }
+    })
+  }, [])
   const [notifState, setNotifState] = useState<string>(() =>
     typeof Notification === 'undefined' ? 'unsupported' : Notification.permission,
   )
@@ -697,13 +725,31 @@ export default function Settings() {
             >
               {checkingUpdate ? 'Проверяю…' : 'Проверить обновления'}
             </button>
-            {availableUpdate && (
+            {availableUpdate && updateDownload?.state !== 'downloading' && (
               <button
                 type="button"
                 className="settings-button"
-                onClick={() => openUpdateDownload(availableUpdate.downloadUrl)}
+                onClick={() => startInAppUpdate(availableUpdate)}
               >
                 Скачать v{availableUpdate.version}
+              </button>
+            )}
+            {availableUpdate && updateDownload?.state === 'downloading' && (
+              <button
+                type="button"
+                className="settings-button secondary"
+                onClick={() => cancelInAppUpdate()}
+              >
+                Отменить загрузку ({Math.max(0, Math.min(100, updateDownload.progress))}%)
+              </button>
+            )}
+            {availableUpdate && updateDownload?.state === 'error' && (
+              <button
+                type="button"
+                className="settings-button secondary"
+                onClick={() => openUpdateDownload(availableUpdate.downloadUrl)}
+              >
+                Открыть в браузере
               </button>
             )}
             <button
@@ -729,6 +775,22 @@ export default function Settings() {
               Горячие клавиши (?)
             </button>
           </div>
+          {updateDownload?.state === 'downloading' && (
+            <div className="settings-update-progress-wrap" role="status" aria-live="polite">
+              <div className="settings-update-progress-label">
+                Загрузка обновления: {Math.max(0, Math.min(100, updateDownload.progress))}%
+                {updateDownload.totalBytes > 0
+                  ? ` (${formatMb(updateDownload.downloadedBytes)} / ${formatMb(updateDownload.totalBytes)} МБ)`
+                  : ''}
+              </div>
+              <div className="settings-update-progress">
+                <div
+                  className="settings-update-progress-bar"
+                  style={{ width: `${Math.max(0, Math.min(100, updateDownload.progress))}%` }}
+                />
+              </div>
+            </div>
+          )}
           {updateMsg && (
             <p className="hint" role="status">
               {updateMsg}

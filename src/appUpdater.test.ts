@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
-import { checkForAppUpdate, isNewerVersion, parseSemver, pickApkDownload } from './appUpdater'
+import {
+  checkForAppUpdate,
+  isNewerVersion,
+  parseSemver,
+  pickApkDownload,
+  startInAppUpdate,
+  subscribeUpdateProgress,
+} from './appUpdater'
+import type { UpdateDownloadProgress } from './appUpdater'
 
 describe('проверка и скачивание обновлений приложения', () => {
   it('корректно сравнивает semver-версии', () => {
@@ -45,5 +53,42 @@ describe('проверка и скачивание обновлений прил
     expect(await checkForAppUpdate('2.6.0', fake404 as unknown as typeof fetch)).toEqual({
       status: 'up-to-date',
     })
+  })
+
+  it('использует нативный мост Android для скачивания APK внутри приложения и транслирует прогресс', () => {
+    const downloadAndInstall = vi.fn()
+    const fakeWin = {} as {
+      SecondBrainAndroidUpdater?: { downloadAndInstall: typeof downloadAndInstall }
+      sbAndroidUpdateProgress?: (p: UpdateDownloadProgress) => void
+    }
+    fakeWin.SecondBrainAndroidUpdater = { downloadAndInstall }
+    vi.stubGlobal('window', fakeWin)
+    const received: UpdateDownloadProgress[] = []
+    const unsub = subscribeUpdateProgress((p) => received.push(p))
+
+    const usedNative = startInAppUpdate({
+      version: '2.6.5',
+      downloadUrl: 'https://github.com/example/SecondBrain-v2.6.5.apk',
+      releaseUrl: 'https://github.com/example/releases/v2.6.5',
+      isApkAsset: true,
+    })
+
+    expect(usedNative).toBe(true)
+    expect(downloadAndInstall).toHaveBeenCalledWith(
+      'https://github.com/example/SecondBrain-v2.6.5.apk',
+      'SecondBrain-v2.6.5.apk',
+    )
+
+    fakeWin.sbAndroidUpdateProgress?.({
+      state: 'downloading',
+      progress: 42,
+      downloadedBytes: 2_000_000,
+      totalBytes: 4_500_000,
+    })
+    expect(received).toHaveLength(1)
+    expect(received[0].progress).toBe(42)
+
+    unsub()
+    vi.unstubAllGlobals()
   })
 })

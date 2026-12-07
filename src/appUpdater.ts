@@ -13,6 +13,85 @@ export interface AppUpdateInfo {
   isApkAsset: boolean
 }
 
+export type UpdateDownloadState =
+  | 'idle'
+  | 'downloading'
+  | 'permission_needed'
+  | 'permission_denied'
+  | 'ready'
+  | 'cancelled'
+  | 'error'
+
+export interface UpdateDownloadProgress {
+  state: UpdateDownloadState
+  progress: number
+  downloadedBytes: number
+  totalBytes: number
+  message?: string
+}
+
+interface AndroidUpdaterBridge {
+  downloadAndInstall?: (apkUrl: string, fileName: string) => void
+  cancelDownload?: () => void
+}
+
+type WindowWithAndroidUpdater = Window & {
+  SecondBrainAndroidUpdater?: AndroidUpdaterBridge
+  sbAndroidUpdateProgress?: (payload: UpdateDownloadProgress) => void
+}
+
+const progressListeners = new Set<(p: UpdateDownloadProgress) => void>()
+
+function ensureProgressHook(): void {
+  if (typeof window === 'undefined') return
+  const win = window as WindowWithAndroidUpdater
+  if (!win.sbAndroidUpdateProgress) {
+    win.sbAndroidUpdateProgress = (payload: UpdateDownloadProgress) => {
+      for (const listener of progressListeners) {
+        listener(payload)
+      }
+    }
+  }
+}
+
+export function canInstallUpdateInApp(): boolean {
+  if (typeof window === 'undefined') return false
+  const bridge = (window as WindowWithAndroidUpdater).SecondBrainAndroidUpdater
+  return typeof bridge?.downloadAndInstall === 'function'
+}
+
+export function subscribeUpdateProgress(
+  listener: (progress: UpdateDownloadProgress) => void,
+): () => void {
+  ensureProgressHook()
+  progressListeners.add(listener)
+  return () => {
+    progressListeners.delete(listener)
+  }
+}
+
+export function startInAppUpdate(update: AppUpdateInfo): boolean {
+  if (typeof window !== 'undefined' && update.isApkAsset) {
+    const bridge = (window as WindowWithAndroidUpdater).SecondBrainAndroidUpdater
+    if (typeof bridge?.downloadAndInstall === 'function') {
+      ensureProgressHook()
+      bridge.downloadAndInstall(update.downloadUrl, `SecondBrain-v${update.version}.apk`)
+      return true
+    }
+  }
+  openUpdateDownload(update.downloadUrl)
+  return false
+}
+
+export function cancelInAppUpdate(): void {
+  if (typeof window === 'undefined') return
+  ;(window as WindowWithAndroidUpdater).SecondBrainAndroidUpdater?.cancelDownload?.()
+}
+
+export function formatMb(bytes: number): string {
+  return (bytes / (1024 * 1024)).toFixed(1)
+}
+
 export function parseSemver(raw: string): [number, number, number] | null {
   const m = /^v?(\d+)\.(\d+)\.(\d+)/.exec(raw.trim())
   if (!m) return null
