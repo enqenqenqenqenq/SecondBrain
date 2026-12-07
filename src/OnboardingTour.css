@@ -21,7 +21,7 @@
 
 .tour-spotlight {
   position: fixed;
-  z-index: 61;
+  z-index: 59;
   box-sizing: border-box;
   border: 2px solid var(--accent);
   border-radius: 14px;

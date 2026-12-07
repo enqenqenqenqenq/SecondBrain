@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { checkForAppUpdate, openUpdateDownload } from './appUpdater'
+import type { AppUpdateInfo } from './appUpdater'
 import Backup from './Backup'
 import { CONFIRM_COPY, SCREEN_TITLES, TOOLTIPS } from './copy'
 import { UNITS, withUnit } from './plural'
@@ -93,6 +95,9 @@ export default function Settings() {
   const [wiping, setWiping] = useState(false)
   const [seeding, setSeeding] = useState(false)
   const [seedInfo, setSeedInfo] = useState('')
+  const [checkingUpdate, setCheckingUpdate] = useState(false)
+  const [updateMsg, setUpdateMsg] = useState('')
+  const [availableUpdate, setAvailableUpdate] = useState<AppUpdateInfo | null>(null)
   const [notifState, setNotifState] = useState<string>(() =>
     typeof Notification === 'undefined' ? 'unsupported' : Notification.permission,
   )
@@ -247,6 +252,23 @@ export default function Settings() {
       setSeedInfo('Не удалось добавить примеры.')
     } finally {
       setSeeding(false)
+    }
+  }
+
+  async function runUpdateCheck() {
+    if (checkingUpdate) return
+    setCheckingUpdate(true)
+    setUpdateMsg('')
+    setAvailableUpdate(null)
+    const res = await checkForAppUpdate()
+    setCheckingUpdate(false)
+    if (res.status === 'available' && res.update) {
+      setAvailableUpdate(res.update)
+      setUpdateMsg(`Найдена новая версия ${res.update.version}.`)
+    } else if (res.status === 'up-to-date') {
+      setUpdateMsg(`У вас актуальная версия (${APP_RELEASE_VERSION}).`)
+    } else {
+      setUpdateMsg('Не удалось проверить обновления. Проверьте подключение к сети.')
     }
   }
 
@@ -670,6 +692,23 @@ export default function Settings() {
             <button
               type="button"
               className="settings-button secondary"
+              disabled={checkingUpdate}
+              onClick={() => void runUpdateCheck()}
+            >
+              {checkingUpdate ? 'Проверяю…' : 'Проверить обновления'}
+            </button>
+            {availableUpdate && (
+              <button
+                type="button"
+                className="settings-button"
+                onClick={() => openUpdateDownload(availableUpdate.downloadUrl)}
+              >
+                Скачать v{availableUpdate.version}
+              </button>
+            )}
+            <button
+              type="button"
+              className="settings-button secondary"
               onClick={() => window.dispatchEvent(new CustomEvent('secondbrain:start-tour'))}
             >
               Пройти обучение заново
@@ -690,6 +729,11 @@ export default function Settings() {
               Горячие клавиши (?)
             </button>
           </div>
+          {updateMsg && (
+            <p className="hint" role="status">
+              {updateMsg}
+            </p>
+          )}
         </section>
       )}
     </main>
