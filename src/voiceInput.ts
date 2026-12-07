@@ -25,6 +25,17 @@ interface SpeechRecognitionInstance {
 
 type SpeechRecognitionCtor = new () => SpeechRecognitionInstance
 
+interface AndroidVoiceBridge {
+  start(lang: string): void
+}
+
+function getAndroidVoiceBridge(): AndroidVoiceBridge | null {
+  if (typeof window === 'undefined') return null
+  const bridge = (window as unknown as { SecondBrainAndroidVoice?: AndroidVoiceBridge })
+    .SecondBrainAndroidVoice
+  return bridge && typeof bridge.start === 'function' ? bridge : null
+}
+
 function getRecognitionCtor(): SpeechRecognitionCtor | null {
   if (typeof window === 'undefined') return null
   const win = window as unknown as {
@@ -35,16 +46,49 @@ function getRecognitionCtor(): SpeechRecognitionCtor | null {
 }
 
 export function isVoiceInputSupported(): boolean {
-  return getRecognitionCtor() !== null
+  return getAndroidVoiceBridge() !== null || getRecognitionCtor() !== null
 }
 
-// Запускает диктовку через Web Speech API и возвращает функцию остановки
+function isMobileBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent ?? '')
+}
+
+// Запускает диктовку: на Android APK через системный RecognizerIntent, в браузере через Web Speech API
 export function startVoiceDictation(options: {
   lang?: string
   onResult: (chunk: string) => void
   onEnd?: () => void
   onError?: () => void
 }): () => void {
+  const androidBridge = getAndroidVoiceBridge()
+  if (androidBridge) {
+    let active = true
+    const win = window as unknown as { sbAndroidVoiceResult?: (text: string) => void }
+    win.sbAndroidVoiceResult = (text: string) => {
+      if (!active) return
+      active = false
+      delete win.sbAndroidVoiceResult
+      const clean = (text ?? '').trim()
+      if (clean) options.onResult(clean)
+      options.onEnd?.()
+    }
+    try {
+      androidBridge.start(options.lang ?? 'ru-RU')
+    } catch {
+      active = false
+      delete win.sbAndroidVoiceResult
+      options.onError?.()
+      options.onEnd?.()
+    }
+    return () => {
+      if (!active) return
+      active = false
+      delete win.sbAndroidVoiceResult
+      options.onEnd?.()
+    }
+  }
+
   const Ctor = getRecognitionCtor()
   if (!Ctor) {
     options.onError?.()
@@ -54,7 +98,8 @@ export function startVoiceDictation(options: {
 
   const rec = new Ctor()
   rec.lang = options.lang ?? 'ru-RU'
-  rec.continuous = true
+  // В мобильном Chrome continuous=true часто обрывает или дублирует фразы
+  rec.continuous = !isMobileBrowser()
   rec.interimResults = false
 
   let stopped = false
