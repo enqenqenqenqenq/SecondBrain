@@ -4,8 +4,9 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 // https://vite.dev/config/
 export default defineConfig({
-  // На GitHub Pages приложение лежит в подпапке с именем репозитория.
-  base: process.env.GITHUB_ACTIONS ? '/SecondBrain/' : '/',
+  // На GitHub Pages приложение лежит в подпапке /SecondBrain/ (передаётся через VITE_BASE в deploy.yml).
+  // Для локальной разработки, E2E-тестов и Android APK используется корень '/'.
+  base: process.env.VITE_BASE || '/',
   plugins: [
     react(),
     VitePWA({
