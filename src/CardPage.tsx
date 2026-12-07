@@ -58,7 +58,6 @@ export default function CardPage({ id }: { id: string }) {
   const [reportOpen, setReportOpen] = useState(false)
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('all')
   const [jointPersonId, setJointPersonId] = useState('')
-  const [giftDraft, setGiftDraft] = useState('')
   const [query, setQuery] = useState('')
   const [deleteError, setDeleteError] = useState(false)
   const deleteDialogRef = useRef<HTMLDialogElement>(null)
@@ -130,20 +129,6 @@ export default function CardPage({ id }: { id: string }) {
       : []),
     ...card.facts.map((f) => [f.label, f.value] as [string, string]),
   ]
-
-  async function addGiftIdea() {
-    if (!card) return
-    const clean = giftDraft.trim()
-    if (!clean) return
-    setGiftDraft('')
-    await updateCard(card.id, { giftIdeas: [...(card.giftIdeas ?? []), clean] })
-  }
-
-  async function removeGiftIdea(index: number) {
-    if (!card) return
-    const next = (card.giftIdeas ?? []).filter((_, idx) => idx !== index)
-    await updateCard(card.id, { giftIdeas: next })
-  }
 
   async function removeCard() {
     if (!card) return
@@ -307,22 +292,10 @@ export default function CardPage({ id }: { id: string }) {
                 )
               })()}
             </div>
-            {card.kind === 'person' && (summary.withCount > 0 || summary.mentionedCount > 0) && (
+            {card.kind === 'person' && summary.withCount > 0 && (
               <div className="summary-stat">
-                <span className="summary-value">
-                  {summary.withCount > 0 && summary.mentionedCount > 0
-                    ? `${summary.withCount} встр. · ${summary.mentionedCount} упом.`
-                    : summary.withCount > 0
-                      ? summary.withCount
-                      : summary.mentionedCount}
-                </span>
-                <span className="summary-label">
-                  {summary.withCount > 0 && summary.mentionedCount > 0
-                    ? 'встречи и упоминания'
-                    : summary.withCount > 0
-                      ? 'совместных встреч'
-                      : 'упоминаний в записях'}
-                </span>
+                <span className="summary-value">{summary.withCount}</span>
+                <span className="summary-label">совместных встреч</span>
               </div>
             )}
             {summary.lastPlace && (
@@ -389,49 +362,6 @@ export default function CardPage({ id }: { id: string }) {
               </ul>
             </div>
           )}
-        </section>
-      )}
-
-      {card.kind === 'person' && (
-        <section className="card-gifts" aria-label="Идеи подарков">
-          <h2 className="field-title">Идеи подарков</h2>
-          {card.giftIdeas && card.giftIdeas.length > 0 && (
-            <ul className="gift-list">
-              {card.giftIdeas.map((idea, i) => (
-                <li key={`${i}-${idea}`} className="gift-item">
-                  <span>
-                    <Icon name="gift" size={14} /> {idea}
-                  </span>
-                  <button
-                    type="button"
-                    className="gift-del"
-                    aria-label={`Удалить идею: ${idea}`}
-                    onClick={() => void removeGiftIdea(i)}
-                  >
-                    ×
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <form
-            className="gift-form"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void addGiftIdea()
-            }}
-          >
-            <input
-              type="text"
-              className="gift-input"
-              placeholder="Добавить идею подарка…"
-              value={giftDraft}
-              onChange={(e) => setGiftDraft(e.target.value)}
-            />
-            <button type="submit" className="card-action" disabled={!giftDraft.trim()}>
-              + Идея
-            </button>
-          </form>
         </section>
       )}
 

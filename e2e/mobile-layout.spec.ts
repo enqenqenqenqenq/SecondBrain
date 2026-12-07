@@ -78,7 +78,7 @@ async function assertNoLayoutOverlaps(page: Page, screenName: string) {
 test.describe('Мобильная вёрстка 360×800 без наложений', () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
-      window.localStorage.setItem('secondbrain.lastSeenVersion', '2.5.2')
+      window.localStorage.setItem('secondbrain.lastSeenVersion', '2.5.3')
       window.localStorage.setItem('secondbrain.tourDone', '1')
     })
   })

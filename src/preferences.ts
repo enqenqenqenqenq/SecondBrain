@@ -17,7 +17,7 @@ export interface AppPreferences {
 
 export const PREFS_KEY = 'secondbrain.prefs.v1'
 export const VERSION_KEY = 'secondbrain.lastSeenVersion'
-export const APP_RELEASE_VERSION = '2.5.2'
+export const APP_RELEASE_VERSION = '2.5.3'
 
 export const WHATS_NEW_ITEMS: { title: string; detail: string }[] = [
   {
