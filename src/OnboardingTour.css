@@ -179,3 +179,67 @@
   background: var(--surface);
   border: 1px solid var(--border);
 }
+
+@media (max-width: 600px) {
+  .tour-backdrop {
+    padding: 10px 10px calc(70px + env(safe-area-inset-bottom));
+  }
+
+  .tour-backdrop.place-top {
+    padding-top: calc(10px + env(safe-area-inset-top));
+  }
+
+  .tour-card {
+    padding: 12px 14px;
+    border-radius: 14px;
+  }
+
+  .tour-top {
+    margin-bottom: 6px;
+  }
+
+  .tour-badge {
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+
+  .tour-skip {
+    padding: 4px 6px;
+    font-size: 12px;
+  }
+
+  .tour-title {
+    margin-bottom: 4px;
+    font-size: 15px;
+  }
+
+  .tour-body {
+    margin-bottom: 8px;
+    font-size: 13px;
+    line-height: 1.38;
+  }
+
+  .tour-tip {
+    display: none;
+  }
+
+  .tour-dots {
+    gap: 4px;
+    margin-bottom: 8px;
+  }
+
+  .tour-dot {
+    width: 6px;
+    height: 6px;
+  }
+
+  .tour-dot.active {
+    width: 16px;
+  }
+
+  .tour-btn {
+    height: 34px;
+    padding: 0 12px;
+    font-size: 13px;
+  }
+}
