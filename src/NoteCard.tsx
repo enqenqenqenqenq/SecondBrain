@@ -451,6 +451,7 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
         text: value,
         title: nextTitle,
         kind: draftKind,
+        ...(current.reviewedAt === null ? { reviewedAt: Date.now() } : {}),
       })
       if (picked.length > 0) {
         const base = linked.map((l) => ({ cardId: l.card.id, role: l.role }))
@@ -1082,14 +1083,11 @@ export default function NoteCard({ id, onDelete }: { id: string; onDelete: (id: 
       )}
 
       <div className="actions">
-        <a className="button primary" href={`#/complete/${encodeURIComponent(id)}`}>
-          Дополнить
-        </a>
+        <button type="button" className="primary" onClick={() => startEdit(note)}>
+          {note.reviewedAt === null ? 'Изменить и дополнить' : 'Изменить'}
+        </button>
         <button type="button" className="secondary" onClick={() => void toggleReviewed(note)}>
           {note.reviewedAt === null ? 'Отметить дополненной' : 'Снять отметку'}
-        </button>
-        <button type="button" className="secondary" onClick={() => startEdit(note)}>
-          Изменить
         </button>
         <button type="button" className="danger" onClick={() => dialogRef.current?.showModal()}>
           Удалить
