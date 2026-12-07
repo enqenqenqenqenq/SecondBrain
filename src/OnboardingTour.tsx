@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Icon } from './Icons'
 import type { IconName } from './Icons'
 import { markTourDone } from './preferences'
@@ -129,10 +130,10 @@ export default function OnboardingTour({ onClose }: { onClose: () => void }) {
         return
       }
       setSpot({
-        top: Math.max(4, r.top - PAD),
-        left: Math.max(4, r.left - PAD),
-        width: r.width + PAD * 2,
-        height: r.height + PAD * 2,
+        top: Math.max(4, Math.round(r.top - PAD)),
+        left: Math.max(4, Math.round(r.left - PAD)),
+        width: Math.round(r.width + PAD * 2),
+        height: Math.round(r.height + PAD * 2),
       })
     }
 
@@ -142,11 +143,19 @@ export default function OnboardingTour({ onClose }: { onClose: () => void }) {
     const t1 = window.setTimeout(() => {
       fireTab()
       measure()
-    }, 140)
+    }, 120)
     const t2 = window.setTimeout(() => {
       fireTab()
       measure()
-    }, 380)
+    }, 350)
+    const t3 = window.setTimeout(measure, 700)
+
+    const rootEl = document.getElementById('root')
+    const mo =
+      rootEl && typeof MutationObserver !== 'undefined'
+        ? new MutationObserver(() => requestAnimationFrame(measure))
+        : null
+    if (mo && rootEl) mo.observe(rootEl, { childList: true, subtree: true })
 
     window.addEventListener('resize', measure)
     window.addEventListener('scroll', measure, { passive: true })
@@ -154,6 +163,8 @@ export default function OnboardingTour({ onClose }: { onClose: () => void }) {
       cancelAnimationFrame(raf)
       window.clearTimeout(t1)
       window.clearTimeout(t2)
+      window.clearTimeout(t3)
+      mo?.disconnect()
       window.removeEventListener('resize', measure)
       window.removeEventListener('scroll', measure)
     }
@@ -181,15 +192,8 @@ export default function OnboardingTour({ onClose }: { onClose: () => void }) {
   // чтобы туториал никогда не перекрывал элемент взаимодействия
   const placeTop = Boolean(spot && spot.top + spot.height > window.innerHeight * 0.56)
 
-  return (
-    <div
-      className={['tour-backdrop', spot ? 'has-spot' : '', placeTop ? 'place-top' : '']
-        .filter(Boolean)
-        .join(' ')}
-      role="dialog"
-      aria-modal="false"
-      aria-labelledby="tour-title"
-    >
+  return createPortal(
+    <>
       {spot && (
         <div
           className="tour-spotlight"
@@ -202,58 +206,74 @@ export default function OnboardingTour({ onClose }: { onClose: () => void }) {
           }}
         />
       )}
-      <div className="tour-card">
-        <div className="tour-top">
-          <span className="tour-badge">
-            <Icon name={step.icon} size={14} /> {step.badge}
-          </span>
-          <button type="button" className="tour-skip" onClick={finish}>
-            Пропустить
-          </button>
-        </div>
-
-        <h2 id="tour-title" className="tour-title">
-          {step.title}
-        </h2>
-        <p className="tour-body">{step.body}</p>
-        <p className="tour-tip">{step.tip}</p>
-
-        <div className="tour-dots" aria-hidden="true">
-          {STEPS.map((s, i) => (
-            <span
-              key={`${s.hash}-${s.settingsTab ?? i}`}
-              className={i === stepIndex ? 'tour-dot active' : 'tour-dot'}
-            />
-          ))}
-        </div>
-
-        <div className="tour-actions">
-          {stepIndex > 0 ? (
-            <button
-              type="button"
-              className="tour-btn secondary"
-              onClick={() => setStepIndex((i) => Math.max(0, i - 1))}
-            >
-              Назад
+      <div
+        className={['tour-backdrop', spot ? 'has-spot' : '', placeTop ? 'place-top' : '']
+          .filter(Boolean)
+          .join(' ')}
+        role="dialog"
+        aria-modal="false"
+        aria-labelledby="tour-title"
+      >
+        <div className="tour-card">
+          <div className="tour-top">
+            <span className="tour-badge">
+              <Icon name={step.icon} size={14} /> {step.badge}
+            </span>
+            <button type="button" className="tour-skip" onClick={finish}>
+              Пропустить
             </button>
-          ) : (
-            <span />
-          )}
-          {stepIndex < STEPS.length - 1 ? (
-            <button
-              type="button"
-              className="tour-btn primary"
-              onClick={() => setStepIndex((i) => Math.min(STEPS.length - 1, i + 1))}
-            >
-              Далее →
-            </button>
-          ) : (
-            <button type="button" className="tour-btn primary" onClick={finish}>
-              Начать работу
-            </button>
-          )}
+          </div>
+
+          <h2 id="tour-title" className="tour-title">
+            {step.title}
+          </h2>
+          <p className="tour-body">{step.body}</p>
+          <p className="tour-tip">{step.tip}</p>
+
+          <div className="tour-dots" aria-hidden="true">
+            {STEPS.map((s, i) => (
+              <span
+                key={`${s.hash}-${s.settingsTab ?? i}`}
+                className={i === stepIndex ? 'tour-dot active' : 'tour-dot'}
+              />
+            ))}
+          </div>
+
+          <div className="tour-actions">
+            {stepIndex > 0 ? (
+              <button
+                type="button"
+                className="tour-btn secondary"
+                onClick={() => {
+                  setSpot(null)
+                  setStepIndex((i) => Math.max(0, i - 1))
+                }}
+              >
+                Назад
+              </button>
+            ) : (
+              <span />
+            )}
+            {stepIndex < STEPS.length - 1 ? (
+              <button
+                type="button"
+                className="tour-btn primary"
+                onClick={() => {
+                  setSpot(null)
+                  setStepIndex((i) => Math.min(STEPS.length - 1, i + 1))
+                }}
+              >
+                Далее →
+              </button>
+            ) : (
+              <button type="button" className="tour-btn primary" onClick={finish}>
+                Начать работу
+              </button>
+            )}
+          </div>
         </div>
       </div>
-    </div>
+    </>,
+    document.body,
   )
 }
