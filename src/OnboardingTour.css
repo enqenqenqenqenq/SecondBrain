@@ -12,8 +12,8 @@
 @media (min-width: 960px) {
   .tour-backdrop {
     left: 220px;
-    align-items: center;
-    padding: 24px;
+    align-items: flex-end;
+    padding: 24px 24px 32px;
   }
 }
 
