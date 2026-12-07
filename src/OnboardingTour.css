@@ -9,15 +9,50 @@
   background: rgb(15 23 42 / 46%);
 }
 
+.tour-backdrop.has-spot {
+  background: transparent;
+  pointer-events: none;
+}
+
+.tour-backdrop.place-top {
+  align-items: flex-start;
+  padding-top: calc(16px + env(safe-area-inset-top));
+}
+
+.tour-spotlight {
+  position: fixed;
+  z-index: 61;
+  box-sizing: border-box;
+  border: 2px solid var(--accent);
+  border-radius: 14px;
+  pointer-events: none;
+  box-shadow:
+    0 0 0 9999px rgb(15 23 42 / 52%),
+    0 0 0 4px rgb(59 111 212 / 28%);
+  transition:
+    top 220ms ease,
+    left 220ms ease,
+    width 220ms ease,
+    height 220ms ease;
+}
+
 @media (min-width: 960px) {
   .tour-backdrop {
     left: 220px;
     align-items: flex-end;
     padding: 24px 24px 32px;
   }
+
+  .tour-backdrop.place-top {
+    align-items: flex-start;
+    padding-top: 24px;
+  }
 }
 
 .tour-card {
+  position: relative;
+  z-index: 62;
+  pointer-events: auto;
   box-sizing: border-box;
   width: min(440px, 100%);
   padding: 18px;

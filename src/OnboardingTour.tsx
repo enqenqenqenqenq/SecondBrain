@@ -7,6 +7,7 @@ import './OnboardingTour.css'
 interface TourStep {
   hash: string
   settingsTab?: 'appearance' | 'sync' | 'data' | 'about'
+  targetSelector: string
   icon: IconName
   badge: string
   title: string
@@ -14,9 +15,17 @@ interface TourStep {
   tip: string
 }
 
+interface SpotlightRect {
+  top: number
+  left: number
+  width: number
+  height: number
+}
+
 const STEPS: TourStep[] = [
   {
     hash: '#/',
+    targetSelector: '.mention-field',
     icon: 'zap',
     badge: 'Шаг 1 из 8 · Быстрая запись',
     title: 'Пишите как в обычном чате',
@@ -25,14 +34,16 @@ const STEPS: TourStep[] = [
   },
   {
     hash: '#/compose',
+    targetSelector: '.entry-mode-switch',
     icon: 'file-text',
     badge: 'Шаг 2 из 8 · Обычная запись',
     title: 'Задачи, чек-листы, фото и голос',
     body: 'В режиме «Обычная» можно задать тип (задача, событие, договорённость), заголовок, приоритет, цвет, чек-лист, повтор, прикрепить фото со сжатием в WebP и записать голосовую заметку.',
-    tip: 'Переключаться между «Быстрой» и «Обычной» можно в любой момент кнопкой сверху.',
+    tip: 'Переключаться между «Быстрой» и «Обычной» можно в любой момент переключателем сверху.',
   },
   {
     hash: '#/feed',
+    targetSelector: '.preset-bar',
     icon: 'search',
     badge: 'Шаг 3 из 8 · Лента',
     title: 'Поиск, свои категории и быстрая корзина',
@@ -41,6 +52,7 @@ const STEPS: TourStep[] = [
   },
   {
     hash: '#/calendar',
+    targetSelector: '.cal-modes',
     icon: 'calendar',
     badge: 'Шаг 4 из 8 · Календарь',
     title: 'Планы, дни рождения и история',
@@ -49,6 +61,7 @@ const STEPS: TourStep[] = [
   },
   {
     hash: '#/review',
+    targetSelector: '.review-stats',
     icon: 'check-square',
     badge: 'Шаг 5 из 8 · Итоги дня',
     title: 'Спокойный разбор дня',
@@ -57,15 +70,17 @@ const STEPS: TourStep[] = [
   },
   {
     hash: '#/dossier',
+    targetSelector: '.dossier-top-actions',
     icon: 'person',
     badge: 'Шаг 6 из 8 · Люди и места',
     title: 'Досье контактов и граф связей',
-    body: 'Добавляйте карточки кнопкой «+ Человек» или «+ Место» вверху, либо просто пишите @Имя в тексте — вся история встреч, подарки и статистика соберутся автоматически.',
-    tip: 'Кнопка «Граф» справа вверху покажет наглядную карту связей между людьми и местами.',
+    body: 'Добавляйте карточки кнопкой «+ Человек» или «+ Место» вверху, либо просто пишите @Имя в тексте — вся история встреч и статистика соберутся автоматически.',
+    tip: 'Кнопка «Граф» рядом покажет наглядную карту связей между людьми и местами.',
   },
   {
     hash: '#/settings',
     settingsTab: 'appearance',
+    targetSelector: '.settings-tabs',
     icon: 'settings',
     badge: 'Шаг 7 из 8 · Внешний вид',
     title: 'Темы, цвета и размер шрифта',
@@ -75,35 +90,74 @@ const STEPS: TourStep[] = [
   {
     hash: '#/settings',
     settingsTab: 'sync',
+    targetSelector: '.privacy-toggle',
     icon: 'bell',
     badge: 'Шаг 8 из 8 · Синхронизация и приватность',
     title: 'Офлайн-работа, шифрование и «глазик»',
-    body: 'Данные живут на устройстве; здесь можно подключить Google Диск, WebDAV, S3, GitHub или QR-перенос с шифрованием AES-256 и PIN-кодом. А иконка глаза в правом верхнем углу любого экрана включает режим приватности — размывает тексты и имена, если рядом кто-то смотрит.',
+    body: 'Данные живут на устройстве; здесь можно подключить Google Диск, WebDAV, S3, GitHub или QR-перенос с шифрованием AES-256 и PIN-кодом. А подсвеченная иконка глаза в правом верхнем углу включает режим приватности — размывает тексты и имена, если рядом кто-то смотрит.',
     tip: 'Пройти это обучение заново можно в любой момент в Настройках → «О приложении».',
   },
 ]
 
+const PAD = 6
+
 export default function OnboardingTour({ onClose }: { onClose: () => void }) {
   const [stepIndex, setStepIndex] = useState(0)
+  const [spot, setSpot] = useState<SpotlightRect | null>(null)
   const step = STEPS[stepIndex]
 
   useEffect(() => {
     if (window.location.hash !== step.hash) {
       window.location.hash = step.hash
     }
-    if (!step.settingsTab) return
-    const tab = step.settingsTab
-    const fire = () =>
-      window.dispatchEvent(new CustomEvent('secondbrain:settings-tab', { detail: tab }))
-    fire()
-    // На случай если ленивый экран Settings только монтируется после смены hash
-    const t1 = window.setTimeout(fire, 120)
-    const t2 = window.setTimeout(fire, 350)
+    const fireTab = () => {
+      if (step.settingsTab) {
+        window.dispatchEvent(
+          new CustomEvent('secondbrain:settings-tab', { detail: step.settingsTab }),
+        )
+      }
+    }
+    const measure = () => {
+      const el = document.querySelector<HTMLElement>(step.targetSelector)
+      if (!el) {
+        setSpot(null)
+        return
+      }
+      const r = el.getBoundingClientRect()
+      if (r.width === 0 || r.height === 0) {
+        setSpot(null)
+        return
+      }
+      setSpot({
+        top: Math.max(4, r.top - PAD),
+        left: Math.max(4, r.left - PAD),
+        width: r.width + PAD * 2,
+        height: r.height + PAD * 2,
+      })
+    }
+
+    fireTab()
+    window.scrollTo({ top: 0 })
+    const raf = requestAnimationFrame(measure)
+    const t1 = window.setTimeout(() => {
+      fireTab()
+      measure()
+    }, 140)
+    const t2 = window.setTimeout(() => {
+      fireTab()
+      measure()
+    }, 380)
+
+    window.addEventListener('resize', measure)
+    window.addEventListener('scroll', measure, { passive: true })
     return () => {
+      cancelAnimationFrame(raf)
       window.clearTimeout(t1)
       window.clearTimeout(t2)
+      window.removeEventListener('resize', measure)
+      window.removeEventListener('scroll', measure)
     }
-  }, [step.hash, step.settingsTab])
+  }, [step.hash, step.settingsTab, step.targetSelector])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -123,8 +177,31 @@ export default function OnboardingTour({ onClose }: { onClose: () => void }) {
     onClose()
   }
 
+  // Если подсвеченный элемент находится в нижней половине экрана, поднимаем карточку наверх,
+  // чтобы туториал никогда не перекрывал элемент взаимодействия
+  const placeTop = Boolean(spot && spot.top + spot.height > window.innerHeight * 0.56)
+
   return (
-    <div className="tour-backdrop" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+    <div
+      className={['tour-backdrop', spot ? 'has-spot' : '', placeTop ? 'place-top' : '']
+        .filter(Boolean)
+        .join(' ')}
+      role="dialog"
+      aria-modal="false"
+      aria-labelledby="tour-title"
+    >
+      {spot && (
+        <div
+          className="tour-spotlight"
+          aria-hidden="true"
+          style={{
+            top: spot.top,
+            left: spot.left,
+            width: spot.width,
+            height: spot.height,
+          }}
+        />
+      )}
       <div className="tour-card">
         <div className="tour-top">
           <span className="tour-badge">
