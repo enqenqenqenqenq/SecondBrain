@@ -338,24 +338,6 @@ export default function FullEntry({ initialKind }: { initialKind?: NoteKind } = 
           Подробности
         </label>
         <FormatToolbar textareaRef={inputRef} value={text} onChange={setText} />
-        {voiceSupported && (
-          <button
-            type="button"
-            className={dictating ? 'voice-btn active' : 'voice-btn'}
-            aria-pressed={dictating}
-            onClick={toggleVoice}
-          >
-            {dictating ? (
-              <>
-                <Icon name="stop" size={14} /> Стоп
-              </>
-            ) : (
-              <>
-                <Icon name="mic" size={14} /> Голосовой ввод
-              </>
-            )}
-          </button>
-        )}
         <MentionTextarea
           id="full-text"
           inputRef={inputRef}
@@ -366,6 +348,27 @@ export default function FullEntry({ initialKind }: { initialKind?: NoteKind } = 
           onPick={(p) => setPicked((list) => [...list, p])}
           autoGrow
           placeholder="Опишите детали… Можно упомянуть человека через @, добавить #тег или указать дату словами"
+          inlineAction={
+            voiceSupported ? (
+              <button
+                type="button"
+                className={dictating ? 'voice-btn active' : 'voice-btn'}
+                aria-pressed={dictating}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={toggleVoice}
+              >
+                {dictating ? (
+                  <>
+                    <Icon name="stop" size={14} /> Стоп
+                  </>
+                ) : (
+                  <>
+                    <Icon name="mic" size={14} /> Голос
+                  </>
+                )}
+              </button>
+            ) : undefined
+          }
         />
       </div>
 

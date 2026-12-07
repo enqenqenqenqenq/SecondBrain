@@ -88,8 +88,16 @@
   font-size: 14px;
 }
 
+:root[data-font-scale='small'] #root {
+  zoom: 0.9;
+}
+
 :root[data-font-scale='large'] {
   font-size: 19px;
+}
+
+:root[data-font-scale='large'] #root {
+  zoom: 1.12;
 }
 
 :root[data-density='compact'] {

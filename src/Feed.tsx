@@ -786,9 +786,6 @@ export default function Feed() {
                 }`}
             </p>
             <div className="feed-tools-right">
-              <a className="count-reset" href="#/trash">
-                Корзина
-              </a>
               {shown && shown.length > 0 && (
                 <button
                   type="button"
@@ -1233,6 +1230,15 @@ export default function Feed() {
           onClose={() => setPeriodOpen(false)}
         />
       )}
+
+      <a
+        className="feed-trash-fab"
+        href="#/trash"
+        aria-label="Корзина удалённых записей"
+        title="Корзина удалённых записей"
+      >
+        <Icon name="trash" size={20} />
+      </a>
     </main>
   )
 }

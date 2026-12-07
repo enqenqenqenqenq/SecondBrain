@@ -9,6 +9,14 @@
   background: rgb(15 23 42 / 46%);
 }
 
+@media (min-width: 960px) {
+  .tour-backdrop {
+    left: 220px;
+    align-items: center;
+    padding: 24px;
+  }
+}
+
 .tour-card {
   box-sizing: border-box;
   width: min(440px, 100%);

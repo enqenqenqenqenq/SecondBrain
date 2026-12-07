@@ -65,6 +65,17 @@ const SETTINGS_TABS: { id: SettingsTab; label: string }[] = [
 
 export default function Settings() {
   const [activeTab, setActiveTab] = useState<SettingsTab>('appearance')
+
+  useEffect(() => {
+    const onTab = (e: Event) => {
+      const next = (e as CustomEvent<SettingsTab>).detail
+      if (next === 'appearance' || next === 'sync' || next === 'data' || next === 'about') {
+        setActiveTab(next)
+      }
+    }
+    window.addEventListener('secondbrain:settings-tab', onTab)
+    return () => window.removeEventListener('secondbrain:settings-tab', onTab)
+  }, [])
   const { notes } = useNotes()
   const cards = useCards()
   const [linksCount, setLinksCount] = useState<number | null>(null)

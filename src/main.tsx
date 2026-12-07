@@ -33,6 +33,11 @@ if (shared) {
   window.location.hash = startScreenHash(prefs.startScreen)
 }
 
+// Если после обновления приложения устарел ленивый чанк, мягко перезагружаем страницу
+window.addEventListener('vite:preloadError', () => {
+  window.location.reload()
+})
+
 startSync()
 
 createRoot(document.getElementById('root')!).render(

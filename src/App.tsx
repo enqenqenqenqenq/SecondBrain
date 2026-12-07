@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { installAndroidBackHandler } from './androidBack'
 import BottomNav from './BottomNav'
 import { clearUnlocked, getAutoLockMinutes, isLockOn, sessionUnlocked } from './lock'
@@ -30,6 +31,33 @@ const GraphScreen = lazy(() => import('./GraphScreen'))
 const ReviewScreen = lazy(() => import('./ReviewScreen'))
 const CardPage = lazy(() => import('./CardPage'))
 const Dev = lazy(() => import('./Dev'))
+
+class RouteErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
+  state = { hasError: false }
+
+  static getDerivedStateFromError() {
+    return { hasError: true }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <main className="quick" style={{ textAlign: 'center', paddingTop: 48 }}>
+          <p className="empty">Не удалось открыть экран (возможно, вышло обновление).</p>
+          <button
+            type="button"
+            className="save"
+            style={{ maxWidth: 260, margin: '12px auto 0' }}
+            onClick={() => window.location.reload()}
+          >
+            Обновить страницу
+          </button>
+        </main>
+      )
+    }
+    return this.props.children
+  }
+}
 
 export default function App() {
   const route = useHashRoute()
@@ -211,23 +239,25 @@ export default function App() {
   return (
     <>
       <ReminderBanner />
-      <Suspense fallback={<ScreenSkeleton />}>
-        {route.name === 'feed' && <Feed />}
-        {route.name === 'calendar' && <CalendarScreen initialDate={route.date} />}
-        {route.name === 'note' && (
-          <NoteCard key={route.id} id={route.id} onDelete={(id) => void remove(id)} />
-        )}
-        {route.name === 'complete' && <Complete id={route.id} />}
-        {route.name === 'entry' && <QuickEntry />}
-        {route.name === 'compose' && <FullEntry initialKind={route.initialKind} />}
-        {route.name === 'settings' && <Settings />}
-        {route.name === 'trash' && <TrashScreen />}
-        {route.name === 'dossier' && <DossierList />}
-        {route.name === 'graph' && <GraphScreen />}
-        {route.name === 'review' && <ReviewScreen />}
-        {route.name === 'card' && <CardPage id={route.id} />}
-        {import.meta.env.DEV && route.name === 'dev' && <Dev />}
-      </Suspense>
+      <RouteErrorBoundary key={route.name}>
+        <Suspense fallback={<ScreenSkeleton />}>
+          {route.name === 'feed' && <Feed />}
+          {route.name === 'calendar' && <CalendarScreen initialDate={route.date} />}
+          {route.name === 'note' && (
+            <NoteCard key={route.id} id={route.id} onDelete={(id) => void remove(id)} />
+          )}
+          {route.name === 'complete' && <Complete id={route.id} />}
+          {route.name === 'entry' && <QuickEntry />}
+          {route.name === 'compose' && <FullEntry initialKind={route.initialKind} />}
+          {route.name === 'settings' && <Settings />}
+          {route.name === 'trash' && <TrashScreen />}
+          {route.name === 'dossier' && <DossierList />}
+          {route.name === 'graph' && <GraphScreen />}
+          {route.name === 'review' && <ReviewScreen />}
+          {route.name === 'card' && <CardPage id={route.id} />}
+          {import.meta.env.DEV && route.name === 'dev' && <Dev />}
+        </Suspense>
+      </RouteErrorBoundary>
       {shortcutsOpen && (
         <Suspense fallback={null}>
           <ShortcutsModal onClose={() => setShortcutsOpen(false)} />
